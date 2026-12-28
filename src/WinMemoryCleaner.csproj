@@ -261,6 +261,9 @@
   </ItemGroup>
   <ItemGroup>
     <Resource Include="Resources\Images\win-memory-cleaner.ico" />
+    <Resource Include="Resources\Images\win-memory-cleaner-dark.ico" />
+    <Resource Include="Resources\Images\win-memory-cleaner-light.ico" />
+    <None Include="Resources\Images\win-memory-cleaner-master.svg" />
   </ItemGroup>
   <ItemGroup>
     <Analyzer Include="packages\Microsoft.CodeAnalysis.VersionCheckAnalyzer.3.3.2\analyzers\dotnet\cs\Microsoft.CodeAnalysis.VersionCheckAnalyzer.resources.dll" />
