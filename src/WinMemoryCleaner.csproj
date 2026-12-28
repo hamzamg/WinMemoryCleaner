@@ -132,6 +132,7 @@
     <Compile Include="Core\Structs.cs" />
     <Compile Include="Core\ThemeManager.cs" />
     <Compile Include="Core\Updater.cs" />
+    <Compile Include="Core\WindowsThemeService.cs" />
     <Compile Include="Interfaces\IComputerService.cs" />
     <Compile Include="Interfaces\IJsonSerializable.cs" />
     <Compile Include="Interfaces\IHotkeyService.cs" />
