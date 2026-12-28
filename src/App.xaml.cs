@@ -121,6 +121,7 @@ namespace WinMemoryCleaner
                 {
                     SystemEvents.PowerModeChanged -= OnPowerModeChanged;
                     SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
+                    ThemeManager.EffectiveThemeChanged -= OnEffectiveThemeChanged;
                 }
                 catch
                 {
@@ -172,6 +173,8 @@ namespace WinMemoryCleaner
                 {
                     // ignored
                 }
+
+                IconAssetProvider.Release();
             }
         }
 
@@ -230,6 +233,47 @@ namespace WinMemoryCleaner
             e.Handled = true;
 
             Logger.Error(e.Exception);
+        }
+
+        /// <summary>
+        /// Handles effective theme changes by updating the shared window and header icon resources.
+        /// </summary>
+        /// <param name="sender">The sender.</param>
+        /// <param name="e">The <see cref="EventArgs" /> instance containing the event data.</param>
+        private static void OnEffectiveThemeChanged(object sender, EventArgs e)
+        {
+            try
+            {
+                var app = System.Windows.Application.Current;
+
+                if (app == null || app.Dispatcher.HasShutdownStarted)
+                    return;
+
+                Action update = UpdateThemeIconResources;
+
+                if (app.Dispatcher.CheckAccess())
+                    update();
+                else
+                    app.Dispatcher.BeginInvoke(update);
+            }
+            catch (Exception ex)
+            {
+                Logger.Error("Failed to update theme icon resources: " + ex.Message);
+            }
+        }
+
+        /// <summary>
+        /// Updates the window and header icon resources for the current effective application theme.
+        /// </summary>
+        private static void UpdateThemeIconResources()
+        {
+            var app = System.Windows.Application.Current;
+
+            if (app == null || app.Resources == null)
+                return;
+
+            app.Resources[Constants.App.WindowIconResourceKey] = IconAssetProvider.GetWindowIcon(ThemeManager.EffectiveTheme);
+            app.Resources[Constants.App.HeaderIconResourceKey] = IconAssetProvider.GetHeaderIcon(ThemeManager.EffectiveTheme);
         }
 
         /// <summary>
@@ -533,6 +577,8 @@ namespace WinMemoryCleaner
 
                         // Theme
                         ThemeManager.Theme = Settings.Theme;
+                        UpdateThemeIconResources();
+                        ThemeManager.EffectiveThemeChanged += OnEffectiveThemeChanged;
 
                         // Notification Areas
                         _notifyIcon = new NotifyIcon();

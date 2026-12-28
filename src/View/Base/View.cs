@@ -60,6 +60,8 @@ namespace WinMemoryCleaner
         /// <param name="e">The <see cref="EventArgs"/> instance containing the event data.</param>
         protected void OnWindowClosed(object sender, EventArgs e)
         {
+            ThemeManager.EffectiveThemeChanged -= OnEffectiveThemeChanged;
+
             if (Owner != null)
                 Owner.IsEnabled = true;
         }
@@ -71,8 +73,33 @@ namespace WinMemoryCleaner
         /// <param name="e">The <see cref="RoutedEventArgs"/> instance containing the event data.</param>
         protected void OnWindowLoaded(object sender, RoutedEventArgs e)
         {
+            ApplyWindowIcon();
+
+            ThemeManager.EffectiveThemeChanged -= OnEffectiveThemeChanged;
+            ThemeManager.EffectiveThemeChanged += OnEffectiveThemeChanged;
+
             if (Owner != null)
                 Owner.IsEnabled = false;
+        }
+
+        private void OnEffectiveThemeChanged(object sender, EventArgs e)
+        {
+            if (Dispatcher.CheckAccess())
+                ApplyWindowIcon();
+            else
+                Dispatcher.BeginInvoke(new Action(ApplyWindowIcon));
+        }
+
+        private void ApplyWindowIcon()
+        {
+            try
+            {
+                Icon = IconAssetProvider.GetWindowIcon(ThemeManager.EffectiveTheme);
+            }
+            catch (Exception e)
+            {
+                Logger.Warning("Failed to apply theme-aware window icon: " + e.Message);
+            }
         }
 
         /// <summary>

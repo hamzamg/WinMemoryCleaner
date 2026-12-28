@@ -123,6 +123,7 @@
     <Compile Include="Core\Enums.cs" />
     <Compile Include="Core\ExtensionMethods.cs" />
     <Compile Include="Core\GlobalSuppressions.cs" />
+    <Compile Include="Core\IconAssetProvider.cs" />
     <Compile Include="Core\Helper.cs" />
     <Compile Include="Core\Localizer.cs" />
     <Compile Include="Core\Logger.cs" />
