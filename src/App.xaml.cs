@@ -23,6 +23,7 @@ namespace WinMemoryCleaner
     {
         #region Fields
 
+        private static bool _isDisposed;
         private static bool _isRunning;
         private static Mutex _mutex;
         private static NotifyIcon _notifyIcon;
@@ -113,8 +114,10 @@ namespace WinMemoryCleaner
         /// <param name="disposing"><c>true</c> to release both managed and unmanaged resources; <c>false</c> to release only unmanaged resources.</param>
         protected virtual void Dispose(bool disposing)
         {
-            if (disposing)
+            if (disposing && !_isDisposed)
             {
+                _isDisposed = true;
+
                 Logger.Dispose();
 
                 try

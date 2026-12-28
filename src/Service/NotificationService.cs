@@ -668,10 +668,29 @@ namespace WinMemoryCleaner
                     if (menu != null)
                         menu.ApplyTheme();
 
-                    if (_rotationTimer != null)
-                        CleanupRotationTimer();
+                    var newIcon = GetBaseTrayIcon();
 
-                    Update(_lastMemory ?? new Memory(), _lastIsOptimizing);
+                    if (Settings.TrayIconShowMemoryUsage && _lastMemory != null)
+                        newIcon = GetMemoryUsageIcon(_lastMemory, _lastIsOptimizing);
+                    else if (_lastIsOptimizing && _currentRotationAngle > 0)
+                        newIcon = GetRotatedIcon(newIcon, _currentRotationAngle);
+
+                    var oldIcon = _currentIcon;
+
+                    _notifyIcon.Icon = newIcon;
+                    _currentIcon = newIcon;
+
+                    if (oldIcon != null && !IconAssetProvider.IsSharedIcon(oldIcon) && oldIcon != newIcon)
+                    {
+                        try
+                        {
+                            oldIcon.Dispose();
+                        }
+                        catch
+                        {
+                            // ignored
+                        }
+                    }
                 }
                 catch (Exception ex)
                 {
