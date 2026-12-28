@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
@@ -64,6 +65,22 @@ namespace WinMemoryCleaner
 
                 _trayIcons[theme] = icon;
                 return icon;
+            }
+        }
+
+        /// <summary>
+        /// Determines whether the specified icon is owned by the provider and must not be disposed by callers.
+        /// </summary>
+        /// <param name="icon">The icon to check.</param>
+        /// <returns><c>true</c> if the icon is a shared cached tray icon; otherwise, <c>false</c>.</returns>
+        internal static bool IsSharedIcon(Icon icon)
+        {
+            if (icon == null)
+                return false;
+
+            lock (_lockObject)
+            {
+                return _trayIcons.Values.Contains(icon);
             }
         }
 
