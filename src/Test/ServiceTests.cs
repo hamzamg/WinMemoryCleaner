@@ -316,6 +316,21 @@ namespace WinMemoryCleaner.Test
             }
 
             [Test]
+            public void ApplyShellTheme_AfterUpdate_DoesNotThrowAndKeepsTrayIcon()
+            {
+                var memStatus = Mocker.CreateMemoryStatusEx();
+                var memory = new Memory(memStatus);
+
+                _notificationService.Update(memory);
+                Assert.DoesNotThrow(() => _notificationService.ApplyShellTheme());
+                Assert.IsNotNull(_notifyIcon.Icon);
+
+                _notificationService.Update(memory, true);
+                Assert.DoesNotThrow(() => _notificationService.ApplyShellTheme());
+                Assert.IsNotNull(_notifyIcon.Icon);
+            }
+
+            [Test]
             public void Notify_WithValidMessage_DoesNotThrow()
             {
                 Assert.DoesNotThrow(() =>

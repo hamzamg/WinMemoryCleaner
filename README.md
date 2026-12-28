@@ -53,6 +53,7 @@ winget install IgorMundstein.WinMemoryCleaner
 | **Show&nbsp;Virtual&nbsp;Memory** | Displays virtual memory (page file) usage in the main window and system tray text. |
 | **Start&nbsp;Menu&nbsp;Shortcut** | Automatically creates a Start Menu shortcut for quick access to the application. |
 | **Start&nbsp;Minimized** | The application will start minimized directly to the system tray. A single-click on the tray icon restores it. |
+| **Theme** | Choose `System` (default), `Dark`, or `Light`. In `System` mode, the app follows Windows personalization automatically and updates without restarting. |
 | **Tray&nbsp;Icon&nbsp;Customization** | Customize tray icon colors (background, text, warning, danger, optimizing), display memory usage, set threshold levels, and enable middle-click optimization. |
 
 ### ↕️ Compact Mode
@@ -82,6 +83,15 @@ The application provides quick access and information directly from the system t
   - Set danger and warning level thresholds that automatically change icon colors
   - Use transparent background when showing memory usage
   - Visual rotation effect during optimization
+
+### 🎨 Theme
+
+The theme setting offers three options: **System** (default), **Dark**, and **Light**.
+
+- **System** follows Windows personalization: the application window and UI use the Windows app preference (`AppsUseLightTheme`), while the notification area icon and tray menu use the separate Windows shell preference (`SystemUsesLightTheme`).
+- **Dark** and **Light** override Windows preferences for both application and shell surfaces.
+- Switching Windows themes or changing the setting updates the window, header, and tray icons immediately, without restarting the application.
+- The executable icon shown in File Explorer and on the pinned taskbar stays neutral for consistent shell caching.
 
 ## 🧬 Technical Deep Dive: How It Works
 
