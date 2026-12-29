@@ -283,6 +283,30 @@ namespace WinMemoryCleaner.Test
                     }
                 }
             }
+
+            [Test]
+            public void Localization_AllLanguages_HaveThemeStrings()
+            {
+                var originalLanguage = Localizer.Language;
+                try
+                {
+                    foreach (var language in Localizer.Languages)
+                    {
+                        Localizer.Language = language;
+                        var localization = Localizer.String;
+
+                        Assert.IsFalse(string.IsNullOrEmpty(localization.Theme), language.Name);
+                        Assert.IsFalse(string.IsNullOrEmpty(localization.System), language.Name);
+                        Assert.IsFalse(string.IsNullOrEmpty(localization.Dark), language.Name);
+                        Assert.IsFalse(string.IsNullOrEmpty(localization.Light), language.Name);
+                    }
+                }
+                finally
+                {
+                    if (originalLanguage != null)
+                        Localizer.Language = originalLanguage;
+                }
+            }
         }
 
         [TestFixture]

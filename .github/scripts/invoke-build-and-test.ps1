@@ -6,7 +6,7 @@ param(
     [string]$TestAdapterPath = 'src\packages\NUnitTestAdapter.2.1.1\tools',
     [string]$ResultsDirectory = 'TestResults',
     [string]$TrxFileName = 'TestResults.trx',
-    [int]$MinimumTestCount = 421,
+    [int]$MinimumTestCount = 423,
     [switch]$SkipRestore,
     [switch]$SkipTests,
     [switch]$DisableSharedCompilation
