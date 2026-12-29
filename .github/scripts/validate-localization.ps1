@@ -123,6 +123,16 @@ if ($null -eq $englishParsed) {
 }
 
 $baselineKeys = @($englishParsed.Data.Keys | Sort-Object { $_.ToLowerInvariant() })
+foreach ($requiredKey in @('Dark', 'Light', 'System', 'Theme')) {
+    if (-not $englishParsed.Data.ContainsKey($requiredKey)) {
+        throw "Baseline localization file is missing required theme key '$requiredKey'."
+    }
+}
+
+if ($baselineKeys.Count -lt 86) {
+    throw "Baseline localization file must contain at least 86 keys (found $($baselineKeys.Count))."
+}
+
 $baselineTokens = @{}
 foreach ($key in $baselineKeys) {
     $val = $englishParsed.Data[$key]

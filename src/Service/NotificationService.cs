@@ -7,7 +7,6 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Text;
 using System.Globalization;
-using System.Reflection;
 using System.Windows.Forms;
 using System.Windows.Input;
 using System.Windows.Threading;
@@ -21,7 +20,8 @@ namespace WinMemoryCleaner
         private int _currentRotationAngle;
         private Icon _currentIcon;
         private bool _disposed;
-        private readonly Icon _imageIcon;
+        private Memory _lastMemory;
+        private bool _lastIsOptimizing;
         private readonly NotifyIcon _notifyIcon;
         private readonly object _disposeLock = new object();
         private DispatcherTimer _rotationTimer;
@@ -29,8 +29,10 @@ namespace WinMemoryCleaner
         public NotificationService(NotifyIcon notifyIcon)
         {
             _currentRotationAngle = 0;
-            _imageIcon = Icon.ExtractAssociatedIcon(Assembly.GetExecutingAssembly().Location);
             _notifyIcon = notifyIcon;
+
+            Themer.EffectiveThemeChanged -= OnEffectiveThemeChanged;
+            Themer.EffectiveThemeChanged += OnEffectiveThemeChanged;
 
             Initialize();
         }
@@ -89,6 +91,8 @@ namespace WinMemoryCleaner
                     _disposed = true;
                 }
 
+                Themer.EffectiveThemeChanged -= OnEffectiveThemeChanged;
+
                 try
                 {
                     if (_rotationTimer != null)
@@ -118,22 +122,10 @@ namespace WinMemoryCleaner
 
                 try
                 {
-                    if (_currentIcon != null && _currentIcon != _imageIcon)
+                    if (_currentIcon != null && !IconAssetProvider.IsSharedIcon(_currentIcon))
                     {
                         _currentIcon.Dispose();
                         _currentIcon = null;
-                    }
-                }
-                catch (Exception ex)
-                {
-                    Logger.Debug(ex);
-                }
-
-                try
-                {
-                    if (_imageIcon != null)
-                    {
-                        _imageIcon.Dispose();
                     }
                 }
                 catch (Exception ex)
@@ -215,6 +207,13 @@ namespace WinMemoryCleaner
             }
         }
 
+        /// <summary>Gets the shared tray icon for the current effective shell theme.</summary>
+        /// <returns>The shared notification area icon.</returns>
+        private static Icon GetBaseTrayIcon()
+        {
+            return IconAssetProvider.GetTrayIcon(Themer.EffectiveShellTheme);
+        }
+
         /// <summary>Gets the appropriate tray icon based on settings and current state</summary>
         /// <param name="memory">The memory information</param>
         /// <param name="isOptimizing">if set to <c>true</c> the system is optimizing</param>
@@ -227,7 +226,7 @@ namespace WinMemoryCleaner
             }
             catch
             {
-                return _imageIcon;
+                return GetBaseTrayIcon();
             }
         }
 
@@ -238,13 +237,15 @@ namespace WinMemoryCleaner
         {
             try
             {
+                var baseIcon = GetBaseTrayIcon();
+
                 if (isOptimizing)
                 {
                     StartRotationAnimation();
 
                     if (_currentRotationAngle > 0)
                     {
-                        return GetRotatedIcon(_imageIcon, _currentRotationAngle);
+                        return GetRotatedIcon(baseIcon, _currentRotationAngle);
                     }
                 }
                 else
@@ -252,11 +253,11 @@ namespace WinMemoryCleaner
                     StopRotationAnimation();
                 }
 
-                return _imageIcon;
+                return baseIcon;
             }
             catch
             {
-                return _imageIcon;
+                return GetBaseTrayIcon();
             }
         }
 
@@ -317,7 +318,7 @@ namespace WinMemoryCleaner
             }
             catch
             {
-                return _imageIcon;
+                return GetBaseTrayIcon();
             }
         }
 
@@ -541,13 +542,13 @@ namespace WinMemoryCleaner
                 {
                     _currentRotationAngle = (_currentRotationAngle + 90) % 360;
 
-                    var newIcon = GetRotatedIcon(_imageIcon, _currentRotationAngle);
+                    var newIcon = GetRotatedIcon(GetBaseTrayIcon(), _currentRotationAngle);
                     var oldIcon = _currentIcon;
 
                     _notifyIcon.Icon = newIcon;
                     _currentIcon = newIcon;
 
-                    if (oldIcon != null && oldIcon != _imageIcon && oldIcon != newIcon)
+                    if (oldIcon != null && !IconAssetProvider.IsSharedIcon(oldIcon) && oldIcon != newIcon)
                     {
                         try
                         {
@@ -650,6 +651,9 @@ namespace WinMemoryCleaner
                 {
                     return;
                 }
+
+                _lastMemory = memory;
+                _lastIsOptimizing = isOptimizing;
             }
 
             var text = GetText(memory, isOptimizing);
@@ -663,7 +667,7 @@ namespace WinMemoryCleaner
                 {
                     if (_disposed || _notifyIcon == null)
                     {
-                        if (newIcon != null && newIcon != _imageIcon)
+                        if (newIcon != null && !IconAssetProvider.IsSharedIcon(newIcon))
                         {
                             iconToDispose = newIcon;
                         }
@@ -684,14 +688,14 @@ namespace WinMemoryCleaner
                                 _notifyIcon.Visible = true;
                             }
 
-                            if (oldIcon != null && oldIcon != _imageIcon && oldIcon != newIcon)
+                            if (oldIcon != null && !IconAssetProvider.IsSharedIcon(oldIcon) && oldIcon != newIcon)
                             {
                                 iconToDispose = oldIcon;
                             }
                         }
                         catch (ObjectDisposedException)
                         {
-                            if (newIcon != null && newIcon != _imageIcon)
+                            if (newIcon != null && !IconAssetProvider.IsSharedIcon(newIcon))
                             {
                                 iconToDispose = newIcon;
                             }
@@ -714,6 +718,77 @@ namespace WinMemoryCleaner
                     }
                 }
             });
+        }
+
+        /// <summary>Handles effective shell theme changes by refreshing the tray icon and context menu.</summary>
+        private void OnEffectiveThemeChanged(object sender, EventArgs e)
+        {
+            try
+            {
+                InvokeOnUIThread(ApplyShellTheme);
+            }
+            catch (Exception ex)
+            {
+                Logger.Debug(ex);
+            }
+        }
+
+        /// <summary>Applies the current effective shell theme without changing memory usage display or rotation behavior.</summary>
+        public void ApplyShellTheme()
+        {
+            if (_disposed || _notifyIcon == null)
+            {
+                return;
+            }
+
+            lock (_disposeLock)
+            {
+                if (_disposed || _notifyIcon == null)
+                {
+                    return;
+                }
+
+                try
+                {
+                    var menu = _notifyIcon.ContextMenuStrip as TrayIconContextMenuControl;
+
+                    if (menu != null)
+                    {
+                        menu.ApplyTheme();
+                    }
+
+                    var newIcon = GetBaseTrayIcon();
+
+                    if (Settings.TrayIconShowMemoryUsage && _lastMemory != null)
+                    {
+                        newIcon = GetMemoryUsageIcon(_lastMemory, _lastIsOptimizing);
+                    }
+                    else if (_lastIsOptimizing && _currentRotationAngle > 0)
+                    {
+                        newIcon = GetRotatedIcon(newIcon, _currentRotationAngle);
+                    }
+
+                    var oldIcon = _currentIcon;
+
+                    _notifyIcon.Icon = newIcon;
+                    _currentIcon = newIcon;
+
+                    if (oldIcon != null && !IconAssetProvider.IsSharedIcon(oldIcon) && oldIcon != newIcon)
+                    {
+                        try
+                        {
+                            oldIcon.Dispose();
+                        }
+                        catch
+                        {
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Logger.Debug(ex);
+                }
+            }
         }
     }
 }

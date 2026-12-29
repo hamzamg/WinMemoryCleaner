@@ -15,6 +15,7 @@ namespace WinMemoryCleaner
             public const int AutoUpdateInterval = 24; // Hour
             public const string EmbeddedResourcePath = "WinMemoryCleaner.Resources.";
             public const string EmbeddedResourcePathExtension = ".json";
+            public const string HeaderIconResourceKey = "ApplicationHeaderIcon";
             public const string Id = "C7F29A45-8B3E-4D2F-9A1C-5E7B2D4F8C6A";
             public const string KeyFile = "WinMemoryCleaner.snk";
             public const string License = "GPL-3.0";
@@ -24,6 +25,7 @@ namespace WinMemoryCleaner
             public const string ThemesResourcePath = EmbeddedResourcePath + "Themes.";
             public const string Title = "Windows Memory Cleaner";
             public const string VersionFormat = "{0}.{1}.{2}";
+            public const string WindowIconResourceKey = "ApplicationWindowIcon";
 
             public static class Author
             {

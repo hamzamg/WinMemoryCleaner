@@ -1931,6 +1931,76 @@ namespace WinMemoryCleaner.Test
                 var ex2 = Assert.Throws<TargetInvocationException>(() => parseHex.Invoke(null, new object[] { "invalid" }));
                 Assert.IsInstanceOf<ArgumentException>(ex2.InnerException);
             }
+
+            [Test]
+            public void WindowsThemeService_GetPersonalizationValues_DoesNotThrow()
+            {
+                bool appsUseLightTheme, systemUsesLightTheme;
+
+                Assert.DoesNotThrow(() => WindowsThemeService.GetPersonalizationValues(out appsUseLightTheme, out systemUsesLightTheme));
+            }
+
+            [Test]
+            public void WindowsThemeService_ResolveThemes_HandleSystemAndExplicitPreferences()
+            {
+                Assert.AreEqual(Enums.Theme.Dark, WindowsThemeService.ResolveAppTheme(Enums.Theme.System, false));
+                Assert.AreEqual(Enums.Theme.Light, WindowsThemeService.ResolveAppTheme(Enums.Theme.System, true));
+                Assert.AreEqual(Enums.Theme.Dark, WindowsThemeService.ResolveAppTheme(Enums.Theme.Dark, true));
+                Assert.AreEqual(Enums.Theme.Light, WindowsThemeService.ResolveAppTheme(Enums.Theme.Light, false));
+
+                Assert.AreEqual(Enums.Theme.Dark, WindowsThemeService.ResolveShellTheme(Enums.Theme.System, false));
+                Assert.AreEqual(Enums.Theme.Light, WindowsThemeService.ResolveShellTheme(Enums.Theme.System, true));
+                Assert.AreEqual(Enums.Theme.Dark, WindowsThemeService.ResolveShellTheme(Enums.Theme.Dark, true));
+                Assert.AreEqual(Enums.Theme.Light, WindowsThemeService.ResolveShellTheme(Enums.Theme.Light, false));
+            }
+
+            [Test]
+            public void SystemTheme_IsAvailableAndResolvesToEffectiveDarkOrLight()
+            {
+                var originalTheme = Themer.Theme;
+
+                try
+                {
+                    Assert.Contains(Enums.Theme.System, Themer.Themes);
+
+                    Themer.Theme = Enums.Theme.System;
+
+                    bool appsUseLightTheme, systemUsesLightTheme;
+                    WindowsThemeService.GetPersonalizationValues(out appsUseLightTheme, out systemUsesLightTheme);
+
+                    Assert.AreEqual(Enums.Theme.System, Themer.Theme);
+                    Assert.AreEqual(WindowsThemeService.ResolveAppTheme(Enums.Theme.System, appsUseLightTheme), Themer.EffectiveTheme);
+                    Assert.AreEqual(WindowsThemeService.ResolveShellTheme(Enums.Theme.System, systemUsesLightTheme), Themer.EffectiveShellTheme);
+                }
+                finally
+                {
+                    Themer.Theme = originalTheme;
+                }
+            }
+
+            [Test]
+            public void EffectiveThemeChanged_RaisedWhenEffectivePreferenceChanges()
+            {
+                var originalTheme = Themer.Theme;
+                var changes = 0;
+                EventHandler handler = (sender, args) => changes++;
+
+                Themer.EffectiveThemeChanged += handler;
+
+                try
+                {
+                    Themer.Theme = Enums.Theme.System;
+                    var effective = Themer.EffectiveTheme;
+                    Themer.Theme = effective == Enums.Theme.Dark ? Enums.Theme.Light : Enums.Theme.Dark;
+
+                    Assert.GreaterOrEqual(changes, 1);
+                }
+                finally
+                {
+                    Themer.EffectiveThemeChanged -= handler;
+                    Themer.Theme = originalTheme;
+                }
+            }
         }
 
         [TestFixture]

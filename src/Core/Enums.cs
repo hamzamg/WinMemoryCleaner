@@ -103,6 +103,7 @@ namespace WinMemoryCleaner
 
         public enum Theme
         {
+            System,
             Dark,
             Light
         }

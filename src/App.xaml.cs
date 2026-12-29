@@ -23,9 +23,11 @@ namespace WinMemoryCleaner
 {
     public partial class App : IDisposable
     {
+        private static bool _isDisposed;
         private static bool _isRunning;
         private static Mutex _mutex;
         private static NotifyIcon _notifyIcon;
+        private static DispatcherTimer _themeRefreshTimer;
         private static readonly List<string> _notifications = new List<string>();
         private static readonly object _showHidelock = new object();
 
@@ -74,17 +76,35 @@ namespace WinMemoryCleaner
         /// <summary>Releases unmanaged and - optionally - managed resources.</summary>
         protected virtual void Dispose(bool disposing)
         {
-            if (disposing)
+            if (disposing && !_isDisposed)
             {
+                _isDisposed = true;
+
                 Logger.Dispose();
 
                 try
                 {
                     SystemEvents.PowerModeChanged -= OnPowerModeChanged;
+                    SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
+                    Themer.EffectiveThemeChanged -= OnEffectiveThemeChanged;
                 }
                 catch
                 {
                 }
+
+                try
+                {
+                    if (_themeRefreshTimer != null)
+                    {
+                        _themeRefreshTimer.Stop();
+                        _themeRefreshTimer = null;
+                    }
+                }
+                catch
+                {
+                }
+
+                IconAssetProvider.Release();
 
                 if (_mutex != null)
                 {
@@ -156,6 +176,93 @@ namespace WinMemoryCleaner
         }
 
         /// <summary>Handles power mode changes (suspend/resume from hibernation).</summary>
+        /// <summary>Handles effective theme changes by updating the shared window and header icon resources.</summary>
+        private static void OnEffectiveThemeChanged(object sender, EventArgs args)
+        {
+            try
+            {
+                var app = System.Windows.Application.Current;
+
+                if (app == null || app.Dispatcher.HasShutdownStarted)
+                {
+                    return;
+                }
+
+                Action update = UpdateThemeIconResources;
+
+                if (app.Dispatcher.CheckAccess())
+                {
+                    update();
+                }
+                else
+                {
+                    app.Dispatcher.BeginInvoke(update);
+                }
+            }
+            catch (Exception exception)
+            {
+                Logger.Error("Failed to update theme icon resources: " + exception.Message);
+            }
+        }
+
+        /// <summary>Updates the window and header icon resources for the current effective application theme.</summary>
+        private static void UpdateThemeIconResources()
+        {
+            var app = System.Windows.Application.Current;
+
+            if (app == null || app.Resources == null)
+            {
+                return;
+            }
+
+            app.Resources[Constants.App.WindowIconResourceKey] = IconAssetProvider.GetWindowIcon(Themer.EffectiveTheme);
+            app.Resources[Constants.App.HeaderIconResourceKey] = IconAssetProvider.GetHeaderIcon(Themer.EffectiveTheme);
+        }
+
+        /// <summary>Handles Windows user preference changes and refreshes the effective theme without restarting.</summary>
+        private static void OnUserPreferenceChanged(object sender, UserPreferenceChangedEventArgs args)
+        {
+            try
+            {
+                var dispatcher = System.Windows.Application.Current != null ? System.Windows.Application.Current.Dispatcher : null;
+
+                if (dispatcher == null || dispatcher.HasShutdownStarted)
+                {
+                    return;
+                }
+
+                Action scheduleRefresh = () =>
+                {
+                    if (_themeRefreshTimer == null)
+                    {
+                        _themeRefreshTimer = new DispatcherTimer(DispatcherPriority.Background, dispatcher);
+                        _themeRefreshTimer.Interval = TimeSpan.FromMilliseconds(100);
+                        _themeRefreshTimer.Tick += (timerSender, timerArgs) =>
+                        {
+                            _themeRefreshTimer.Stop();
+                            Themer.Refresh();
+                        };
+                    }
+
+                    _themeRefreshTimer.Stop();
+                    _themeRefreshTimer.Start();
+                };
+
+                if (dispatcher.CheckAccess())
+                {
+                    scheduleRefresh();
+                }
+                else
+                {
+                    dispatcher.BeginInvoke(scheduleRefresh);
+                }
+            }
+            catch (Exception exception)
+            {
+                Logger.Error("Failed to refresh theme on user preference change: " + exception.Message);
+            }
+        }
+
         private static void OnPowerModeChanged(object sender, PowerModeChangedEventArgs e)
         {
             try
@@ -171,6 +278,13 @@ namespace WinMemoryCleaner
 
                                 // XP/2003 need more stabilization time before reinitialization
                                 Thread.Sleep(operatingSystemService.OperatingSystem.IsWindowsXpOrLess ? 10000 : 5000);
+
+                                var dispatcher = System.Windows.Application.Current != null ? System.Windows.Application.Current.Dispatcher : null;
+
+                                if (dispatcher != null && !dispatcher.HasShutdownStarted)
+                                {
+                                    dispatcher.BeginInvoke(new Action(Themer.Refresh));
+                                }
 
                                 // Retry logic for handling transient failures during system resume
                                 const int maxRetries = 3;
@@ -444,7 +558,9 @@ namespace WinMemoryCleaner
                         Helper.StartMenuShortcut(Settings.CreateStartMenuShortcut);
 
                         // Theme
-                        Themer.Theme = Enums.Theme.Dark;
+                        Themer.Theme = Settings.Theme;
+                        UpdateThemeIconResources();
+                        Themer.EffectiveThemeChanged += OnEffectiveThemeChanged;
 
                         // Notification Areas
                         _notifyIcon = new NotifyIcon();
@@ -460,8 +576,9 @@ namespace WinMemoryCleaner
                             ShowAndActivateMainWindow();
                         }
 
-                        // Subscribe to power events
+                        // Subscribe to power and theme events
                         SystemEvents.PowerModeChanged += OnPowerModeChanged;
+                        SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
 
                         // Process notifications
                         foreach (var notification in _notifications)

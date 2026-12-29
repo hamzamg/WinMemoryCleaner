@@ -12,20 +12,20 @@ namespace WinMemoryCleaner
         private string _about, _add, _alwaysOnTop, _autoOptimization, _autoOptimizationInterval, _autoUpdate;
         private string _background;
         private string _close, _closeAfterOptimization, _closeToTheNotificationArea, _collapse, _combinedPageList, _combinedPageListDescription, _createStartMenuShortcut;
-        private string _dangerLevel;
+        private string _dangerLevel, _dark;
         private string _error, _errorAdminPrivilegeRequired, _errorCanNotSaveLog, _errorMemoryAreaOptimizationNotSupported, _errorResetCommand, _everyHour, _exit, _expand;
         private string _free;
         private string _garbageCollector;
         private string _help, _hotkeyIsInUseByOperatingSystem;
         private string _invalid;
-        private string _lowMemory;
+        private string _light, _lowMemory;
         private string _manual, _memoryAreas, _memoryOptimized, _memoryUsage, _minimize, _modifiedFileCache, _modifiedFileCacheDescription, _modifiedPageList, _modifiedPageListDescription;
         private string _no;
         private string _ok, _optimizationHotkey, _optimize, _optimizeOnMiddleMouseClick, _optimizing;
         private string _physicalMemory, _processExclusionList;
         private string _reason, _registryCache, _registryCacheDescription, _remove, _reset, _resetCommand, _resetConfirmation, _runOnLowPriority, _runOnStartup;
-        private string _schedule, _seconds, _settings, _showMemoryUsage, _showOptimizationNotifications, _showVirtualMemory, _standbyList, _standbyListDescription, _standbyListLowPriority, _standbyListLowPriorityDescription, _startMinimized, _support, _supportMessage, _supportTitle, _systemFileCache, _systemFileCacheDescription;
-        private string _text, _trayIcon;
+        private string _schedule, _seconds, _settings, _showMemoryUsage, _showOptimizationNotifications, _showVirtualMemory, _standbyList, _standbyListDescription, _standbyListLowPriority, _standbyListLowPriorityDescription, _startMinimized, _support, _supportMessage, _supportTitle, _system, _systemFileCache, _systemFileCacheDescription;
+        private string _text, _theme, _trayIcon;
         private string _updatedToVersion, _used, _useTransparentBackground;
         private string _virtualMemory;
         private string _warningLevel, _whenFreePhysicalMemoryIsBelow, _workingSet, _workingSetDescription;
@@ -137,6 +137,13 @@ namespace WinMemoryCleaner
         }
 
         [DataMember]
+        public string Dark
+        {
+            get { return _dark; }
+            private set { _dark = value.Capitalize(); }
+        }
+
+        [DataMember]
         public string Error
         {
             get { return _error; }
@@ -225,6 +232,13 @@ namespace WinMemoryCleaner
         {
             get { return _invalid; }
             private set { _invalid = value.Capitalize(); }
+        }
+
+        [DataMember]
+        public string Light
+        {
+            get { return _light; }
+            private set { _light = value.Capitalize(); }
         }
 
         [DataMember]
@@ -515,6 +529,13 @@ namespace WinMemoryCleaner
         }
 
         [DataMember]
+        public string System
+        {
+            get { return _system; }
+            private set { _system = value.Capitalize(); }
+        }
+
+        [DataMember]
         public string SystemFileCache
         {
             get { return _systemFileCache; }
@@ -533,6 +554,13 @@ namespace WinMemoryCleaner
         {
             get { return _text; }
             private set { _text = value.Capitalize(); }
+        }
+
+        [DataMember]
+        public string Theme
+        {
+            get { return _theme; }
+            private set { _theme = value.Capitalize(); }
         }
 
         [DataMember]

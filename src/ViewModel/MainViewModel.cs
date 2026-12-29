@@ -791,6 +791,43 @@ namespace WinMemoryCleaner
             }
         }
 
+        /// <summary>Gets or sets the theme preference.</summary>
+        public Enums.Theme Theme
+        {
+            get { return Settings.Theme; }
+            set
+            {
+                try
+                {
+                    IsBusy = true;
+
+                    Settings.Theme = value;
+                    Settings.Save();
+                    Themer.Theme = value;
+
+                    RaisePropertyChanged();
+                }
+                finally
+                {
+                    IsBusy = false;
+                }
+            }
+        }
+
+        /// <summary>Gets the localized theme options.</summary>
+        public List<KeyValuePair<Enums.Theme, string>> ThemeItems
+        {
+            get
+            {
+                return new List<KeyValuePair<Enums.Theme, string>>
+                {
+                    new KeyValuePair<Enums.Theme, string>(Enums.Theme.System, Localizer.String.System),
+                    new KeyValuePair<Enums.Theme, string>(Enums.Theme.Dark, Localizer.String.Dark),
+                    new KeyValuePair<Enums.Theme, string>(Enums.Theme.Light, Localizer.String.Light)
+                };
+            }
+        }
+
         /// <summary>Gets or sets a value indicating can [use hotkey].</summary>
         public bool UseHotkey
         {
@@ -1653,7 +1690,7 @@ namespace WinMemoryCleaner
                 IsBusy = true;
 
                 Settings.Reset(true);
-                Themer.Theme = Enums.Theme.Dark;
+                Themer.Theme = Settings.Theme;
 
                 FontSize = Settings.FontSize;
                 OptimizationKey = Settings.OptimizationKey;

@@ -121,6 +121,7 @@
     <Compile Include="Core\Enums.cs" />
     <Compile Include="Core\ExtensionMethods.cs" />
     <Compile Include="Core\Helper.cs" />
+    <Compile Include="Core\IconAssetProvider.cs" />
     <Compile Include="Core\Localizer.cs" />
     <Compile Include="Core\Logger.cs" />
     <Compile Include="Core\Migrator.cs" />
@@ -129,6 +130,7 @@
     <Compile Include="Core\Structs.cs" />
     <Compile Include="Core\Themer.cs" />
     <Compile Include="Core\Updater.cs" />
+    <Compile Include="Core\WindowsThemeService.cs" />
     <Compile Include="Interfaces\IHotkeyService.cs" />
     <Compile Include="Interfaces\IJsonSerializable.cs" />
     <Compile Include="Interfaces\ILogData.cs" />
@@ -263,6 +265,9 @@
     </BootstrapperPackage>
   </ItemGroup>
   <ItemGroup>
+    <Resource Include="Resources\Images\win-memory-cleaner-dark.ico" />
+    <Resource Include="Resources\Images\win-memory-cleaner-light.ico" />
+    <Resource Include="Resources\Images\win-memory-cleaner-master.svg" />
     <Resource Include="Resources\Images\win-memory-cleaner.ico" />
   </ItemGroup>
   <ItemGroup>

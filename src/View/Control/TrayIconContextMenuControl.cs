@@ -19,6 +19,15 @@ namespace WinMemoryCleaner
             ShowCheckMargin = false;
             ShowImageMargin = false;
 
+            ApplyTheme();
+        }
+
+        /// <summary>Re-applies the current theme colors and Windows 11 border attributes without rebuilding menu items.</summary>
+        public void ApplyTheme()
+        {
+            BackColor = Themer.PrimaryBackgroundColor;
+            ForeColor = Themer.SecondaryForegroundColor;
+
             // Rounded border
             var windowCorner = Constants.Win.DesktopWindowManager.Value.WindowCornerPreferenceRound;
             var windowCornerResult = NativeMethods.DwmSetWindowAttribute(Handle, Constants.Win.DesktopWindowManager.Attribute.WindowCornerPreference, ref windowCorner, sizeof(int));

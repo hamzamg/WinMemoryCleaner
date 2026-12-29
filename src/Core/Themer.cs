@@ -40,10 +40,15 @@ namespace WinMemoryCleaner
         private static readonly Timer _initializationTimer = InitializeTimer();
 
         private static Enums.Theme _theme = DEFAULT_THEME;
+        private static Enums.Theme _effectiveAppTheme = DEFAULT_THEME;
+        private static Enums.Theme _effectiveShellTheme = DEFAULT_THEME;
         private static List<WpfBrush> _brushes;
         private static List<Enums.Theme> _themes;
         private static readonly Dictionary<string, WinFormsColor> _colorCache = new Dictionary<string, WinFormsColor>(StringComparer.Ordinal);
         private static DateTime _lastInitializationAttempt = DateTime.MinValue;
+
+        /// <summary>Occurs when the effective application or shell theme changes.</summary>
+        public static event EventHandler EffectiveThemeChanged;
 
         private static Timer InitializeTimer()
         {
@@ -90,9 +95,11 @@ namespace WinMemoryCleaner
         {
             try
             {
-                _themes = new List<Enums.Theme> { Enums.Theme.Dark, Enums.Theme.Light };
+                _themes = new List<Enums.Theme> { Enums.Theme.System, Enums.Theme.Dark, Enums.Theme.Light };
                 _brushes = new List<WpfBrush>();
                 _theme = DEFAULT_THEME;
+                _effectiveAppTheme = DEFAULT_THEME;
+                _effectiveShellTheme = DEFAULT_THEME;
                 _isThemeApplied = false;
             }
             catch (Exception e)
@@ -144,6 +151,8 @@ namespace WinMemoryCleaner
                     InitializeThemes();
                     InitializeBrushes();
                     _theme = Load(DEFAULT_THEME);
+                    _effectiveAppTheme = DEFAULT_THEME;
+                    _effectiveShellTheme = DEFAULT_THEME;
 
                     _isInitialized = true;
                     _isInitializing = false;
@@ -519,22 +528,76 @@ namespace WinMemoryCleaner
 
                 EnsureInitialized();
 
-                var themeChanged = false;
-
                 lock (_lockObject)
                 {
-                    if (_theme == value && _isThemeApplied)
-                    {
-                        return;
-                    }
+                    _theme = value;
+                }
 
-                    var oldTheme = _theme;
+                Apply();
+            }
+        }
 
+        /// <summary>Gets the effective application theme (dark or light) resolved from the user preference and Windows personalization.</summary>
+        public static Enums.Theme EffectiveTheme
+        {
+            get
+            {
+                EnsureInitialized();
+                lock (_lockObject)
+                {
+                    return _effectiveAppTheme;
+                }
+            }
+        }
+
+        /// <summary>Gets the effective shell theme (dark or light) resolved from the user preference and Windows personalization.</summary>
+        public static Enums.Theme EffectiveShellTheme
+        {
+            get
+            {
+                EnsureInitialized();
+                lock (_lockObject)
+                {
+                    return _effectiveShellTheme;
+                }
+            }
+        }
+
+        /// <summary>Re-resolves the effective themes after a Windows personalization change.</summary>
+        public static void Refresh()
+        {
+            EnsureInitialized();
+            Apply();
+        }
+
+        /// <summary>Resolves the user preference against Windows personalization and applies the effective themes.</summary>
+        private static void Apply()
+        {
+            bool appsUseLightTheme, systemUsesLightTheme;
+            WindowsThemeService.GetPersonalizationValues(out appsUseLightTheme, out systemUsesLightTheme);
+
+            Enums.Theme preference;
+
+            lock (_lockObject)
+            {
+                preference = _theme;
+            }
+
+            var appTheme = WindowsThemeService.ResolveAppTheme(preference, appsUseLightTheme);
+            var shellTheme = WindowsThemeService.ResolveShellTheme(preference, systemUsesLightTheme);
+
+            bool appThemeChanged, shellThemeChanged;
+
+            lock (_lockObject)
+            {
+                appThemeChanged = _effectiveAppTheme != appTheme;
+                shellThemeChanged = _effectiveShellTheme != shellTheme;
+
+                if (appThemeChanged)
+                {
                     try
                     {
-                        var effectiveTheme = Load(value);
-                        _theme = effectiveTheme;
-                        themeChanged = _theme != oldTheme;
+                        _effectiveAppTheme = Load(appTheme);
 
                         lock (_colorCache)
                         {
@@ -543,23 +606,48 @@ namespace WinMemoryCleaner
                     }
                     catch (Exception e)
                     {
-                        Logger.Error("Failed to load theme " + value + ", reverting to " + oldTheme + ": " + e.Message);
-                        _theme = oldTheme;
-                        throw;
+                        Logger.Error("Failed to load theme " + appTheme + ": " + e.Message);
+                        return;
                     }
                 }
 
-                if (themeChanged)
+                _effectiveShellTheme = shellTheme;
+            }
+
+            if (appThemeChanged || shellThemeChanged)
+            {
+                RaiseEffectiveThemeChanged();
+            }
+
+            if (appThemeChanged)
+            {
+                try
                 {
-                    try
-                    {
-                        App.ReleaseMemory();
-                    }
-                    catch (Exception e)
-                    {
-                        Logger.Error("Failed to release memory after theme change: " + e.Message);
-                    }
+                    App.ReleaseMemory();
                 }
+                catch (Exception e)
+                {
+                    Logger.Error("Failed to release memory after theme change: " + e.Message);
+                }
+            }
+        }
+
+        private static void RaiseEffectiveThemeChanged()
+        {
+            var handler = EffectiveThemeChanged;
+
+            if (handler == null)
+            {
+                return;
+            }
+
+            try
+            {
+                handler(null, EventArgs.Empty);
+            }
+            catch (Exception e)
+            {
+                Logger.Error("Effective theme changed handler failed: " + e.Message);
             }
         }
 
