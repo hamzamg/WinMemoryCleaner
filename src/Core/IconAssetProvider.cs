@@ -1,17 +1,20 @@
+﻿// Copyright (c) Igor Mundstein.
+// SPDX-License-Identifier: GPL-3.0-only
+// Source: https://github.com/IgorMundstein/WinMemoryCleaner
+
 using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
 namespace WinMemoryCleaner
 {
-    /// <summary>
-    /// Provides theme-aware icon assets loaded from embedded WPF resources.
-    /// </summary>
+    /// <summary>Provides theme-aware icon assets loaded from embedded WPF resources.</summary>
     internal static class IconAssetProvider
     {
         private const string ResourceUriFormat = "pack://application:,,,/WinMemoryCleaner;component/Resources/Images/{0}";
@@ -22,9 +25,7 @@ namespace WinMemoryCleaner
         private static readonly Dictionary<string, ImageSource> _imageSources = new Dictionary<string, ImageSource>(StringComparer.Ordinal);
         private static readonly Dictionary<Enums.Theme, Icon> _trayIcons = new Dictionary<Enums.Theme, Icon>();
 
-        /// <summary>
-        /// Gets the window icon for the effective application theme.
-        /// </summary>
+        /// <summary>Gets the window icon for the effective application theme.</summary>
         /// <param name="theme">The effective application theme.</param>
         /// <returns>The frozen window icon image source.</returns>
         internal static ImageSource GetWindowIcon(Enums.Theme theme)
@@ -32,9 +33,7 @@ namespace WinMemoryCleaner
             return GetImageSource(theme, WindowIconSize);
         }
 
-        /// <summary>
-        /// Gets the header icon for the effective application theme.
-        /// </summary>
+        /// <summary>Gets the header icon for the effective application theme.</summary>
         /// <param name="theme">The effective application theme.</param>
         /// <returns>The frozen header icon image source.</returns>
         internal static ImageSource GetHeaderIcon(Enums.Theme theme)
@@ -42,11 +41,7 @@ namespace WinMemoryCleaner
             return GetImageSource(theme, HeaderIconSize);
         }
 
-        /// <summary>
-        /// Gets the notification area icon for the effective shell theme.
-        /// The first ICO directory entry is 16x16, matching the Windows tray icon size.
-        /// Icons returned by this method are owned by the provider and must not be disposed by callers.
-        /// </summary>
+        /// <summary>Gets the notification area icon for the effective shell theme. Icons are owned by the provider.</summary>
         /// <param name="theme">The effective shell theme.</param>
         /// <returns>The shared notification area icon.</returns>
         internal static Icon GetTrayIcon(Enums.Theme theme)
@@ -56,11 +51,21 @@ namespace WinMemoryCleaner
                 Icon icon;
 
                 if (_trayIcons.TryGetValue(theme, out icon))
-                    return icon;
-
-                using (var stream = OpenResourceStream(GetIconFileName(theme)))
                 {
-                    icon = new Icon(stream);
+                    return icon;
+                }
+
+                try
+                {
+                    using (var stream = OpenResourceStream(GetIconFileName(theme)))
+                    {
+                        icon = new Icon(stream);
+                    }
+                }
+                catch (Exception e)
+                {
+                    Logger.Warning("Failed to load themed tray icon: " + e.Message);
+                    icon = Icon.ExtractAssociatedIcon(Assembly.GetExecutingAssembly().Location);
                 }
 
                 _trayIcons[theme] = icon;
@@ -68,15 +73,15 @@ namespace WinMemoryCleaner
             }
         }
 
-        /// <summary>
-        /// Determines whether the specified icon is owned by the provider and must not be disposed by callers.
-        /// </summary>
+        /// <summary>Determines whether the specified icon is owned by the provider and must not be disposed by callers.</summary>
         /// <param name="icon">The icon to check.</param>
         /// <returns><c>true</c> if the icon is a shared cached tray icon; otherwise, <c>false</c>.</returns>
         internal static bool IsSharedIcon(Icon icon)
         {
             if (icon == null)
+            {
                 return false;
+            }
 
             lock (_lockObject)
             {
@@ -84,9 +89,7 @@ namespace WinMemoryCleaner
             }
         }
 
-        /// <summary>
-        /// Releases cached GDI icons and clears cached image sources.
-        /// </summary>
+        /// <summary>Releases cached GDI icons and clears cached image sources.</summary>
         internal static void Release()
         {
             lock (_lockObject)
@@ -117,7 +120,9 @@ namespace WinMemoryCleaner
                 ImageSource source;
 
                 if (_imageSources.TryGetValue(key, out source))
+                {
                     return source;
+                }
 
                 using (var stream = OpenResourceStream(GetIconFileName(theme)))
                 {
@@ -143,7 +148,9 @@ namespace WinMemoryCleaner
             var resource = System.Windows.Application.GetResourceStream(uri);
 
             if (resource == null || resource.Stream == null)
+            {
                 throw new InvalidOperationException("Icon resource not found: " + fileName);
+            }
 
             return resource.Stream;
         }

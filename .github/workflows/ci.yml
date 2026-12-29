@@ -12,7 +12,6 @@ on:
       - main
       - develop
   workflow_dispatch:
-    branches: [main, develop]
 
 permissions:
   contents: read
@@ -34,16 +33,34 @@ jobs:
       src_changed: ${{ github.event_name == 'push' || github.event_name == 'workflow_dispatch' || steps.check_files.outputs.any_changed == 'true' }}
 
     steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Validate workflows and scripts
+        shell: pwsh
+        run: pwsh -NoProfile -ExecutionPolicy Bypass -File .github/scripts/validate-repo.ps1
+
+      - name: Validate localization files
+        shell: pwsh
+        run: pwsh -NoProfile -ExecutionPolicy Bypass -File .github/scripts/validate-localization.ps1
+
       - name: Check for src file changes
         id: check_files
         if: github.event_name == 'pull_request'
-        uses: tj-actions/changed-files@v46
-        with:
-          files: src/**
-
-      - name: Checkout code
-        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch' || steps.check_files.outputs.any_changed == 'true'
-        uses: actions/checkout@v4
+        shell: pwsh
+        run: |
+          $baseSha = "${{ github.event.pull_request.base.sha }}"
+          $changed = git diff --name-only "$baseSha" HEAD -- src/
+          if ($changed) {
+            Write-Host "Changed files under src/:"
+            $changed | ForEach-Object { Write-Host "  $_" }
+            "any_changed=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          } else {
+            Write-Host "No changes under src/."
+            "any_changed=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          }
 
       - name: Cache NuGet packages
         if: github.event_name == 'push' || github.event_name == 'workflow_dispatch' || steps.check_files.outputs.any_changed == 'true'
@@ -58,79 +75,32 @@ jobs:
         if: github.event_name == 'push' || github.event_name == 'workflow_dispatch' || steps.check_files.outputs.any_changed == 'true'
         uses: microsoft/setup-msbuild@v2
 
-      - name: Restore NuGet packages
+      - name: Restore, Build, and Run Unit Tests
         if: github.event_name == 'push' || github.event_name == 'workflow_dispatch' || steps.check_files.outputs.any_changed == 'true'
         shell: pwsh
-        run: nuget restore src\WinMemoryCleaner.sln
-
-      - name: Build solution
-        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch' || steps.check_files.outputs.any_changed == 'true'
-        shell: pwsh
-        run: msbuild src\WinMemoryCleaner.sln /m /p:Configuration=Release /p:Platform="Any CPU"
-
-      - name: Run Tests
-        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch' || steps.check_files.outputs.any_changed == 'true'
-        shell: pwsh
-        run: |
-          $testAssembly = "src\bin\Release\WinMemoryCleaner.exe"  
-          $testRunner = "src\packages\NUnit.Runners.2.6.4\tools\nunit-console.exe"
-          
-          if (-Not (Test-Path $testRunner)) {
-            Write-Host "::error::Test runner not found at $testRunner"
-            exit 1
-          }
-          
-          Write-Host "Running tests..."
-          & $testRunner $testAssembly /xml:TestResults.xml
-          
-          if ($LASTEXITCODE -ne 0) {
-            Write-Host "::error::Tests failed with exit code $LASTEXITCODE"
-            exit $LASTEXITCODE
-          }
+        run: pwsh -NoProfile -ExecutionPolicy Bypass -File .github/scripts/invoke-build-and-test.ps1 -Configuration Release
 
       - name: Upload test results
         if: always() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || steps.check_files.outputs.any_changed == 'true')
         uses: actions/upload-artifact@v4
         with:
           name: test-results-${{ github.run_number }}
-          path: TestResults.xml
+          path: TestResults/TestResults.trx
+          if-no-files-found: ignore
           retention-days: 30
 
       - name: Publish test results
-        if: always() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || steps.check_files.outputs.any_changed == 'true')
+        if: always() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || steps.check_files.outputs.any_changed == 'true') && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
         uses: EnricoMi/publish-unit-test-result-action/windows@v2
         with:
-          files: TestResults.xml
+          trx_files: TestResults/TestResults.trx
           check_name: Unit Test Results
 
       - name: Get App Version
         if: github.event_name == 'push' || github.event_name == 'workflow_dispatch' || steps.check_files.outputs.any_changed == 'true'
         id: version
         shell: pwsh
-        run: |
-          $assemblyInfoPath = "src/Properties/AssemblyInfo.cs"
-          if (-Not (Test-Path $assemblyInfoPath)) {
-            $assemblyInfoPath = "src/Properties/AssemblyInfo.cs"
-          }
-          if (-Not (Test-Path $assemblyInfoPath)) {
-            Write-Host "::error::AssemblyInfo.cs not found"
-            exit 1
-          }
-          $assemblyInfo = Get-Content $assemblyInfoPath
-          $versionLine = $assemblyInfo | Select-String -Pattern 'AssemblyVersion\("([0-9\.]+)"\)'
-          if ($versionLine -match 'AssemblyVersion\("([0-9\.]+)"\)') {
-            $fullVersion = $matches[1]
-            if ($fullVersion -match '^(\d+\.\d+\.\d+)') {
-              $appVersion = $matches[1]
-              echo "app_version=$appVersion" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
-            } else {
-              Write-Host "::error::Could not parse Major.Minor.Patch from version $fullVersion"
-              exit 1
-            }
-          } else {
-            Write-Host "::error::Could not find version in $assemblyInfoPath"
-            exit 1
-          }
+        run: pwsh -NoProfile -ExecutionPolicy Bypass -File .github/scripts/manage-assembly-version.ps1 -Action Read -GitHubOutputKey app_version
 
       - name: Upload unsigned EXE as artifact
         if: github.event_name == 'push' || github.event_name == 'workflow_dispatch' || steps.check_files.outputs.any_changed == 'true'
@@ -195,20 +165,20 @@ jobs:
           $appPath = ".\WinMemoryCleaner.exe"
           $appName = "WinMemoryCleaner"
           $screenshotPath = ".\screenshot-${{ matrix.os }}.png"
-          
+
           $process = Start-Process -FilePath $appPath -PassThru
-          
+
           $loops = 0
           while ($process.MainWindowHandle -eq 0 -and $loops -lt 15) {
             Start-Sleep -Seconds 1
             $loops++
           }
-          
+
           if ($process.HasExited) {
             Write-Host "::error::$appName process exited prematurely."
             exit 1
           }
-          
+
           Add-Type -AssemblyName System.Drawing
           Add-Type -AssemblyName System.Windows.Forms
           $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
@@ -218,7 +188,7 @@ jobs:
           $bitmap.Save($screenshotPath, [System.Drawing.Imaging.ImageFormat]::Png)
           $graphics.Dispose()
           $bitmap.Dispose()
-          
+
           Stop-Process -Name $appName -Force
 
       - name: Upload Screenshot Artifact
@@ -264,7 +234,7 @@ jobs:
           echo "| :--- | :--- |" >> $GITHUB_STEP_SUMMARY
           for f in ./all-screenshots/*.png; do
             filename=$(basename "$f")
-            os_name="${filename#screenshot-}" 
+            os_name="${filename#screenshot-}"
             os_name="${os_name%.png}"
             echo "| $os_name | [$filename]($ARTIFACT_URL) |" >> $GITHUB_STEP_SUMMARY
           done

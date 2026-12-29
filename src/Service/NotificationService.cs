@@ -1,4 +1,8 @@
-﻿using System;
+﻿// Copyright (c) Igor Mundstein.
+// SPDX-License-Identifier: GPL-3.0-only
+// Source: https://github.com/IgorMundstein/WinMemoryCleaner
+
+using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Text;
@@ -11,13 +15,8 @@ using WpfApplication = System.Windows.Application;
 
 namespace WinMemoryCleaner
 {
-    /// <summary>
-    /// Notification Service
-    /// </summary>
     public class NotificationService : INotificationService
     {
-        #region Fields
-
         private int _currentRotationAngle;
         private Icon _currentIcon;
         private bool _disposed;
@@ -27,32 +26,23 @@ namespace WinMemoryCleaner
         private readonly object _disposeLock = new object();
         private DispatcherTimer _rotationTimer;
 
-        #endregion
-
-        #region Constructor
-
-        /// <summary>
-        /// Initializes a new instance of the <see cref="NotificationService" /> class.
-        /// </summary>
-        /// <param name="notifyIcon">Notify Icon</param>
         public NotificationService(NotifyIcon notifyIcon)
         {
             _currentRotationAngle = 0;
             _notifyIcon = notifyIcon;
 
-            ThemeManager.EffectiveThemeChanged -= OnEffectiveThemeChanged;
-            ThemeManager.EffectiveThemeChanged += OnEffectiveThemeChanged;
+            Themer.EffectiveThemeChanged -= OnEffectiveThemeChanged;
+            Themer.EffectiveThemeChanged += OnEffectiveThemeChanged;
 
             Initialize();
         }
 
-        /// <summary>
-        /// Initializes the notification service
-        /// </summary>
         public void Initialize()
         {
             if (_notifyIcon == null)
+            {
                 return;
+            }
 
             // Notification Areas (Menu)
             _notifyIcon.ContextMenuStrip = new TrayIconContextMenuControl();
@@ -60,41 +50,32 @@ namespace WinMemoryCleaner
             // Optimize
             _notifyIcon.ContextMenuStrip.Items.Add(Localizer.String.Optimize, null, (sender, args) =>
             {
-                var mainViewModel = DependencyInjection.Container.Resolve<MainViewModel>();
+                var mainViewModel = DependencyInjection.Resolve<MainViewModel>();
 
                 if (mainViewModel.OptimizeCommand.CanExecute(null))
+                {
                     mainViewModel.OptimizeCommand.Execute(null);
+                }
             });
 
             _notifyIcon.ContextMenuStrip.Items.Add(new ToolStripSeparator());
 
             // Exit
-            _notifyIcon.ContextMenuStrip.Items.Add(Localizer.String.Exit, null, (sender, args) =>
-            {
-                App.Shutdown();
-            });
+            _notifyIcon.ContextMenuStrip.Items.Add(Localizer.String.Exit, null, (sender, args) => App.Shutdown());
 
             Update(new Memory());
 
             _notifyIcon.Visible = true;
         }
 
-        #endregion
-
-        #region IDisposable
-
-        /// <summary>
-        /// Performs application-defined tasks associated with freeing, releasing, or resetting unmanaged resources.
-        /// </summary>
+        /// <summary>Performs application-defined tasks associated with freeing, releasing, or resetting unmanaged resources.</summary>
         public void Dispose()
         {
             Dispose(true);
             GC.SuppressFinalize(this);
         }
 
-        /// <summary>
-        /// Releases unmanaged and - optionally - managed resources.
-        /// </summary>
+        /// <summary>Releases unmanaged and - optionally - managed resources.</summary>
         /// <param name="disposing"><c>true</c> to release both managed and unmanaged resources; <c>false</c> to release only unmanaged resources.</param>
         protected virtual void Dispose(bool disposing)
         {
@@ -103,12 +84,14 @@ namespace WinMemoryCleaner
                 lock (_disposeLock)
                 {
                     if (_disposed)
+                    {
                         return;
+                    }
 
                     _disposed = true;
                 }
 
-                ThemeManager.EffectiveThemeChanged -= OnEffectiveThemeChanged;
+                Themer.EffectiveThemeChanged -= OnEffectiveThemeChanged;
 
                 try
                 {
@@ -153,7 +136,9 @@ namespace WinMemoryCleaner
                 try
                 {
                     if (_notifyIcon != null)
+                    {
                         _notifyIcon.Dispose();
+                    }
                 }
                 catch (Exception ex)
                 {
@@ -162,13 +147,7 @@ namespace WinMemoryCleaner
             }
         }
 
-        #endregion
-
-        #region Methods
-
-        /// <summary>
-        /// Cleans up the rotation timer resources and resets the rotation angle
-        /// </summary>
+        /// <summary>Cleans up the rotation timer resources and resets the rotation angle</summary>
         private void CleanupRotationTimer()
         {
             try
@@ -188,9 +167,7 @@ namespace WinMemoryCleaner
             }
         }
 
-        /// <summary>
-        /// Gets the background brush color based on memory usage and optimization state
-        /// </summary>
+        /// <summary>Gets the background brush color based on memory usage and optimization state</summary>
         /// <param name="memory">The memory information</param>
         /// <param name="isOptimizing">if set to <c>true</c> the system is optimizing</param>
         /// <returns>A solid brush with the appropriate background color</returns>
@@ -199,7 +176,9 @@ namespace WinMemoryCleaner
             try
             {
                 if (Settings.TrayIconUseTransparentBackground)
+                {
                     return new SolidBrush(Color.Transparent);
+                }
 
                 if (isOptimizing)
                 {
@@ -228,18 +207,14 @@ namespace WinMemoryCleaner
             }
         }
 
-        /// <summary>
-        /// Gets the shared tray icon for the current effective shell theme.
-        /// </summary>
+        /// <summary>Gets the shared tray icon for the current effective shell theme.</summary>
         /// <returns>The shared notification area icon.</returns>
         private static Icon GetBaseTrayIcon()
         {
-            return IconAssetProvider.GetTrayIcon(ThemeManager.EffectiveShellTheme);
+            return IconAssetProvider.GetTrayIcon(Themer.EffectiveShellTheme);
         }
 
-        /// <summary>
-        /// Gets the appropriate tray icon based on settings and current state
-        /// </summary>
+        /// <summary>Gets the appropriate tray icon based on settings and current state</summary>
         /// <param name="memory">The memory information</param>
         /// <param name="isOptimizing">if set to <c>true</c> the system is optimizing</param>
         /// <returns>The tray icon to display</returns>
@@ -255,28 +230,30 @@ namespace WinMemoryCleaner
             }
         }
 
-        /// <summary>
-        /// Gets the static application icon with optional rotation animation during optimization
-        /// </summary>
+        /// <summary>Gets the static application icon with optional rotation animation during optimization</summary>
         /// <param name="isOptimizing">if set to <c>true</c> the system is optimizing</param>
         /// <returns>The application icon, optionally rotated</returns>
         private Icon GetImageIcon(bool isOptimizing)
         {
             try
             {
+                var baseIcon = GetBaseTrayIcon();
+
                 if (isOptimizing)
                 {
                     StartRotationAnimation();
 
                     if (_currentRotationAngle > 0)
-                        return GetRotatedIcon(GetBaseTrayIcon(), _currentRotationAngle);
+                    {
+                        return GetRotatedIcon(baseIcon, _currentRotationAngle);
+                    }
                 }
                 else
                 {
                     StopRotationAnimation();
                 }
 
-                return GetBaseTrayIcon();
+                return baseIcon;
             }
             catch
             {
@@ -284,9 +261,7 @@ namespace WinMemoryCleaner
             }
         }
 
-        /// <summary>
-        /// Gets a custom icon displaying the current memory usage percentage
-        /// </summary>
+        /// <summary>Gets a custom icon displaying the current memory usage percentage</summary>
         /// <param name="memory">The memory information</param>
         /// <param name="isOptimizing">if set to <c>true</c> the system is optimizing</param>
         /// <returns>An icon with rendered memory percentage text</returns>
@@ -347,16 +322,12 @@ namespace WinMemoryCleaner
             }
         }
 
-        /// <summary>
-        /// Gets a rotated version of the specified icon
-        /// </summary>
-        /// <param name="icon">The icon to rotate</param>
-        /// <param name="angle">The rotation angle in degrees</param>
-        /// <returns>A new icon rotated by the specified angle</returns>
         private Icon GetRotatedIcon(Icon icon, float angle)
         {
             if (icon == null || angle == 0)
+            {
                 return icon;
+            }
 
             try
             {
@@ -397,9 +368,7 @@ namespace WinMemoryCleaner
             }
         }
 
-        /// <summary>
-        /// Gets the tray icon tooltip text based on memory usage and optimization state
-        /// </summary>
+        /// <summary>Gets the tray icon tooltip text based on memory usage and optimization state</summary>
         /// <param name="memory">The memory information</param>
         /// <param name="isOptimizing">if set to <c>true</c> the system is optimizing</param>
         /// <returns>The formatted tooltip text</returns>
@@ -410,17 +379,21 @@ namespace WinMemoryCleaner
                 string text;
 
                 if (isOptimizing)
+                {
                     text = Localizer.String.Optimizing.ToUpper(Localizer.Culture);
+                }
                 else
                 {
                     text = Settings.ShowVirtualMemory
                         ? string.Format(Localizer.Culture, "{0}: {1}%{2}{3}: {4}%", Localizer.String.PhysicalMemory, memory.Physical.Used.Percentage, Environment.NewLine, Localizer.String.VirtualMemory, memory.Virtual.Used.Percentage)
                         : string.Format(Localizer.Culture, "{0}: {1}%", Localizer.String.PhysicalMemory, memory.Physical.Used.Percentage);
                 }
-                
+
                 // Truncate to 63 characters
                 if (text.Length > 63)
+                {
                     text = text.Substring(0, 63);
+                }
 
                 return text;
             }
@@ -430,9 +403,7 @@ namespace WinMemoryCleaner
             }
         }
 
-        /// <summary>
-        /// Gets the text brush color based on memory usage and optimization state
-        /// </summary>
+        /// <summary>Gets the text brush color based on memory usage and optimization state</summary>
         /// <param name="memory">The memory information</param>
         /// <param name="isOptimizing">if set to <c>true</c> the system is optimizing</param>
         /// <returns>A solid brush with the appropriate text color</returns>
@@ -473,28 +444,51 @@ namespace WinMemoryCleaner
             }
         }
 
-        /// <summary>
-        /// Shows or hides the loading cursor and enables/disables the context menu
-        /// </summary>
+        private static void InvokeOnUIThread(Action action)
+        {
+            if (action == null)
+            {
+                return;
+            }
+
+            var app = WpfApplication.Current;
+            var dispatcher = app != null ? app.Dispatcher : null;
+
+            if (dispatcher == null || dispatcher.CheckAccess())
+            {
+                action();
+                return;
+            }
+
+            if (dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished)
+            {
+                return;
+            }
+
+            dispatcher.BeginInvoke(action);
+        }
+
+        /// <summary>Shows or hides the loading cursor and enables/disables the context menu</summary>
         /// <param name="running">if set to <c>true</c> shows loading cursor and disables menu</param>
         public void Loading(bool running)
         {
             if (WpfApplication.Current == null || WpfApplication.Current.Dispatcher == null)
+            {
                 return;
+            }
 
-            // Multi-threading trick
-            WpfApplication.Current.Dispatcher.Invoke((Action)delegate
+            InvokeOnUIThread(() =>
             {
                 Mouse.OverrideCursor = running ? Cursors.Wait : null;
 
-                if (_notifyIcon.ContextMenuStrip != null)
+                if (_notifyIcon != null && _notifyIcon.ContextMenuStrip != null)
+                {
                     _notifyIcon.ContextMenuStrip.Enabled = !running;
+                }
             });
         }
 
-        /// <summary>
-        /// Displays a balloon tip notification from the system tray
-        /// /// </summary>
+        /// <summary>Displays a balloon tip notification from the system tray</summary>
         /// <param name="message">The notification message text</param>
         /// <param name="title">The notification title</param>
         /// <param name="timeout">The time period in seconds to display the notification</param>
@@ -502,24 +496,37 @@ namespace WinMemoryCleaner
         public void Notify(string message, string title = null, int timeout = 5, Enums.Icon.Notification icon = Enums.Icon.Notification.None)
         {
             if (_notifyIcon == null)
+            {
                 return;
-
-            try
-            {
-                _notifyIcon.Visible = false;
-                _notifyIcon.Visible = true;
-
-                _notifyIcon.ShowBalloonTip(timeout * 1000, title, message, (ToolTipIcon)icon);
             }
-            catch (Exception ex)
+
+            InvokeOnUIThread(() =>
             {
-                Logger.Debug(ex);
-            }
+                lock (_disposeLock)
+                {
+                    if (_disposed || _notifyIcon == null)
+                    {
+                        return;
+                    }
+
+                    try
+                    {
+                        if (!_notifyIcon.Visible)
+                        {
+                            _notifyIcon.Visible = true;
+                        }
+
+                        _notifyIcon.ShowBalloonTip(timeout * 1000, title, message, (ToolTipIcon)icon);
+                    }
+                    catch (Exception ex)
+                    {
+                        Logger.Debug(ex);
+                    }
+                }
+            });
         }
 
-        /// <summary>
-        /// Handles the rotation timer tick event to animate the icon rotation
-        /// </summary>
+        /// <summary>Handles the rotation timer tick event to animate the icon rotation</summary>
         /// <param name="sender">The event sender</param>
         /// <param name="e">The event arguments</param>
         private void OnRotationTimerTick(object sender, EventArgs e)
@@ -527,7 +534,9 @@ namespace WinMemoryCleaner
             lock (_disposeLock)
             {
                 if (_disposed)
+                {
                     return;
+                }
 
                 try
                 {
@@ -547,7 +556,6 @@ namespace WinMemoryCleaner
                         }
                         catch
                         {
-                            // ignored
                         }
                     }
                 }
@@ -562,32 +570,37 @@ namespace WinMemoryCleaner
             }
         }
 
-        /// <summary>
-        /// Starts the icon rotation animation for the optimization state
-        /// </summary>
+        /// <summary>Starts the icon rotation animation for the optimization state</summary>
         private void StartRotationAnimation()
         {
-            if (_rotationTimer != null)
-                return;
-
             if (WpfApplication.Current == null || WpfApplication.Current.Dispatcher == null)
+            {
                 return;
+            }
 
             try
             {
-                WpfApplication.Current.Dispatcher.Invoke((Action)delegate
+                InvokeOnUIThread(() =>
                 {
-                    try
+                    lock (_disposeLock)
                     {
-                        _currentRotationAngle = 0;
+                        if (_disposed || _rotationTimer != null)
+                        {
+                            return;
+                        }
 
-                        _rotationTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) };
-                        _rotationTimer.Tick += OnRotationTimerTick;
-                        _rotationTimer.Start();
-                    }
-                    catch (Exception ex)
-                    {
-                        Logger.Debug(ex);
+                        try
+                        {
+                            _currentRotationAngle = 0;
+
+                            _rotationTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) };
+                            _rotationTimer.Tick += OnRotationTimerTick;
+                            _rotationTimer.Start();
+                        }
+                        catch (Exception ex)
+                        {
+                            Logger.Debug(ex);
+                        }
                     }
                 });
             }
@@ -597,14 +610,8 @@ namespace WinMemoryCleaner
             }
         }
 
-        /// <summary>
-        /// Stops the icon rotation animation
-        /// </summary>
         private void StopRotationAnimation()
         {
-            if (_rotationTimer == null)
-                return;
-
             try
             {
                 if (WpfApplication.Current == null || WpfApplication.Current.Dispatcher == null)
@@ -613,9 +620,12 @@ namespace WinMemoryCleaner
                     return;
                 }
 
-                WpfApplication.Current.Dispatcher.Invoke((Action)delegate
+                InvokeOnUIThread(() =>
                 {
-                    CleanupRotationTimer();
+                    lock (_disposeLock)
+                    {
+                        CleanupRotationTimer();
+                    }
                 });
             }
             catch (Exception ex)
@@ -624,24 +634,98 @@ namespace WinMemoryCleaner
             }
         }
 
-        /// <summary>
-        /// Handles effective shell theme changes by refreshing the tray icon and context menu.
-        /// </summary>
-        /// <param name="sender">The event sender</param>
-        /// <param name="e">The event arguments</param>
+        /// <summary>Updates the tray icon and tooltip text based on current memory usage and optimization state</summary>
+        /// <param name="memory">The memory information</param>
+        /// <param name="isOptimizing">if set to <c>true</c> the system is optimizing</param>
+        /// <exception cref="ArgumentNullException">memory</exception>
+        public void Update(Memory memory, bool isOptimizing = false)
+        {
+            if (memory == null)
+            {
+                throw new ArgumentNullException("memory");
+            }
+
+            lock (_disposeLock)
+            {
+                if (_disposed || _notifyIcon == null)
+                {
+                    return;
+                }
+
+                _lastMemory = memory;
+                _lastIsOptimizing = isOptimizing;
+            }
+
+            var text = GetText(memory, isOptimizing);
+            var newIcon = GetIcon(memory, isOptimizing);
+
+            InvokeOnUIThread(() =>
+            {
+                Icon iconToDispose = null;
+
+                lock (_disposeLock)
+                {
+                    if (_disposed || _notifyIcon == null)
+                    {
+                        if (newIcon != null && !IconAssetProvider.IsSharedIcon(newIcon))
+                        {
+                            iconToDispose = newIcon;
+                        }
+                    }
+                    else
+                    {
+                        try
+                        {
+                            _notifyIcon.Text = text;
+
+                            var oldIcon = _currentIcon;
+
+                            _notifyIcon.Icon = newIcon;
+                            _currentIcon = newIcon;
+
+                            if (!_notifyIcon.Visible)
+                            {
+                                _notifyIcon.Visible = true;
+                            }
+
+                            if (oldIcon != null && !IconAssetProvider.IsSharedIcon(oldIcon) && oldIcon != newIcon)
+                            {
+                                iconToDispose = oldIcon;
+                            }
+                        }
+                        catch (ObjectDisposedException)
+                        {
+                            if (newIcon != null && !IconAssetProvider.IsSharedIcon(newIcon))
+                            {
+                                iconToDispose = newIcon;
+                            }
+                        }
+                        catch (Exception ex)
+                        {
+                            Logger.Debug(ex);
+                        }
+                    }
+                }
+
+                if (iconToDispose != null)
+                {
+                    try
+                    {
+                        iconToDispose.Dispose();
+                    }
+                    catch
+                    {
+                    }
+                }
+            });
+        }
+
+        /// <summary>Handles effective shell theme changes by refreshing the tray icon and context menu.</summary>
         private void OnEffectiveThemeChanged(object sender, EventArgs e)
         {
             try
             {
-                var dispatcher = WpfApplication.Current != null ? WpfApplication.Current.Dispatcher : null;
-
-                if (dispatcher != null && !dispatcher.HasShutdownStarted && !dispatcher.CheckAccess())
-                {
-                    dispatcher.BeginInvoke(new Action(ApplyShellTheme));
-                    return;
-                }
-
-                ApplyShellTheme();
+                InvokeOnUIThread(ApplyShellTheme);
             }
             catch (Exception ex)
             {
@@ -649,31 +733,40 @@ namespace WinMemoryCleaner
             }
         }
 
-        /// <summary>
-        /// Applies the current effective shell theme without changing memory usage display or rotation behavior.
-        /// </summary>
+        /// <summary>Applies the current effective shell theme without changing memory usage display or rotation behavior.</summary>
         public void ApplyShellTheme()
         {
             if (_disposed || _notifyIcon == null)
+            {
                 return;
+            }
 
             lock (_disposeLock)
             {
                 if (_disposed || _notifyIcon == null)
+                {
                     return;
+                }
 
                 try
                 {
                     var menu = _notifyIcon.ContextMenuStrip as TrayIconContextMenuControl;
+
                     if (menu != null)
+                    {
                         menu.ApplyTheme();
+                    }
 
                     var newIcon = GetBaseTrayIcon();
 
                     if (Settings.TrayIconShowMemoryUsage && _lastMemory != null)
+                    {
                         newIcon = GetMemoryUsageIcon(_lastMemory, _lastIsOptimizing);
+                    }
                     else if (_lastIsOptimizing && _currentRotationAngle > 0)
+                    {
                         newIcon = GetRotatedIcon(newIcon, _currentRotationAngle);
+                    }
 
                     var oldIcon = _currentIcon;
 
@@ -688,7 +781,6 @@ namespace WinMemoryCleaner
                         }
                         catch
                         {
-                            // ignored
                         }
                     }
                 }
@@ -698,59 +790,5 @@ namespace WinMemoryCleaner
                 }
             }
         }
-
-        /// <summary>
-        /// Updates the tray icon and tooltip text based on current memory usage and optimization state
-        /// </summary>
-        /// <param name="memory">The memory information</param>
-        /// <param name="isOptimizing">if set to <c>true</c> the system is optimizing</param>
-        /// <exception cref="ArgumentNullException">memory</exception>
-        public void Update(Memory memory, bool isOptimizing = false)
-        {
-            if (memory == null)
-                throw new ArgumentNullException("memory");
-
-            lock (_disposeLock)
-            {
-                if (_disposed || _notifyIcon == null)
-                    return;
-
-                try
-                {
-                    _lastMemory = memory;
-                    _lastIsOptimizing = isOptimizing;
-
-                    _notifyIcon.Text = GetText(memory, isOptimizing);
-
-                    var newIcon = GetIcon(memory, isOptimizing);
-                    var oldIcon = _currentIcon;
-
-                    _notifyIcon.Icon = newIcon;
-                    _currentIcon = newIcon;
-
-                    if (oldIcon != null && !IconAssetProvider.IsSharedIcon(oldIcon) && oldIcon != newIcon)
-                    {
-                        try
-                        {
-                            oldIcon.Dispose();
-                        }
-                        catch
-                        {
-                            // ignored
-                        }
-                    }
-                }
-                catch (ObjectDisposedException)
-                {
-                    // Already disposed, ignore
-                }
-                catch (Exception ex)
-                {
-                    Logger.Debug(ex);
-                }
-            }
-        }
-
-        #endregion
     }
 }

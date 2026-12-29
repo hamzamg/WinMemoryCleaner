@@ -65,18 +65,7 @@ jobs:
         id: get_from_asm
         if: github.event.inputs.force_version_from_file == 'true'
         shell: pwsh
-        run: |
-          $assemblyInfoPath = "src/Properties/AssemblyInfo.cs"
-          $assemblyInfo = Get-Content $assemblyInfoPath
-          $versionLine = $assemblyInfo | Select-String -Pattern 'AssemblyVersion\("([0-9\.]+)"\)'
-          if (-not $versionLine) {
-            Write-Host "::error::Could not find AssemblyVersion in $assemblyInfoPath"
-            exit 1
-          }
-          $fullVersion = $versionLine.Matches.Groups[1].Value
-          $newTag = ($fullVersion -split '\.')[0..2] -join '.'
-          Write-Host "New tag generated (from file): $newTag"
-          "new_tag=$newTag" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+        run: pwsh -NoProfile -ExecutionPolicy Bypass -File .github/scripts/manage-assembly-version.ps1 -Action Read -GitHubOutputKey new_tag
 
       - name: Set Release Version
         id: version
@@ -89,52 +78,11 @@ jobs:
       - name: Check AssemblyVersion matches new tag
         if: github.event.inputs.force_version_from_file != 'true'
         shell: pwsh
-        run: |
-          $expectedVersion = "${{ steps.version.outputs.new_tag }}"
-          Write-Host "Checking for expected release version: $expectedVersion"
-          $assemblyInfoPath = "src/Properties/AssemblyInfo.cs"
-          $assemblyInfo = Get-Content $assemblyInfoPath
-          $versionLine = $assemblyInfo | Select-String -Pattern 'AssemblyVersion\("([0-9\.]+)"\)'
-          if (-not $versionLine) {
-               Write-Host "::error::Could not find AssemblyVersion in $assemblyInfoPath"
-               exit 1
-          }
-          $fullVersion = $versionLine.Matches.Groups[1].Value
-          $fileVersion = ($fullVersion -split '\.')[0..2] -join '.'
-          Write-Host "Found version in file: $fileVersion (full: $fullVersion)"
-          if ($fileVersion -eq $expectedVersion) {
-               Write-Host "✅ AssemblyVersion matches the new tag."
-          } else {
-               Write-Host "::error::Version mismatch! Expected '$expectedVersion' but found '$fileVersion' in AssemblyInfo.cs. Please update the file before releasing."
-               exit 1
-          }
+        run: pwsh -NoProfile -ExecutionPolicy Bypass -File .github/scripts/manage-assembly-version.ps1 -Action Assert -ExpectedVersion "${{ steps.version.outputs.new_tag }}"
 
-      - name: Restore NuGet packages
+      - name: Restore, Build, and Run Unit Tests (Release Gate)
         shell: pwsh
-        run: nuget restore src\WinMemoryCleaner.sln
-
-      - name: Build solution
-        shell: pwsh
-        run: msbuild src\WinMemoryCleaner.sln /m /p:Configuration=Release /p:Platform="Any CPU"
-
-      - name: Run Unit Tests (Release Gate)
-        shell: pwsh
-        run: |
-          $testAssembly = "src\bin\Release\WinMemoryCleaner.exe"  
-          $testRunner = "src\packages\NUnit.Runners.2.6.4\tools\nunit-console.exe"
-          
-          if (-Not (Test-Path $testRunner)) {
-            Write-Host "::error::Test runner not found at $testRunner"
-            exit 1
-          }
-          
-          Write-Host "Running release gate tests..."
-          & $testRunner $testAssembly /xml:TestResults.xml
-          
-          if ($LASTEXITCODE -ne 0) {
-            Write-Host "::error::Release aborted: Tests failed."
-            exit $LASTEXITCODE
-          }
+        run: pwsh -NoProfile -ExecutionPolicy Bypass -File .github/scripts/invoke-build-and-test.ps1 -Configuration Release
 
       - name: Upload EXE for signing
         id: upload-for-signing
@@ -180,19 +128,18 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - name: Download release artifacts
         uses: actions/download-artifact@v4
         with:
           name: winmemorycleaner-release-${{ needs.build.outputs.new_tag }}
           path: release_artifacts
-      - name: Create Checksums
+      - name: Create and verify checksums
         shell: pwsh
-        working-directory: release_artifacts
         run: |
-          Get-FileHash -Algorithm SHA256 -Path "WinMemoryCleaner.exe", "WinMemoryCleaner.zip" | ForEach-Object {
-            $_.Hash.ToLower() + "  " + (Split-Path -Leaf $_.Path)
-          } | Out-File -FilePath "checksums.txt" -Encoding utf8
-          Write-Host "Generated checksums.txt:"; cat checksums.txt
+          pwsh -NoProfile -ExecutionPolicy Bypass -File .github/scripts/write-checksums.ps1 -Directory release_artifacts -Files "WinMemoryCleaner.exe,WinMemoryCleaner.zip"
+          pwsh -NoProfile -ExecutionPolicy Bypass -File .github/scripts/write-checksums.ps1 -Directory release_artifacts -Verify
       - name: Create or reuse version tag
         shell: pwsh
         run: |
@@ -226,40 +173,28 @@ jobs:
               Write-Error "Unexpected error: $($_.Exception.Message)"; exit 1
             }
           }
-      - name: Get commit date
-        id: commit_date
+      - name: Generate standardized release notes
+        if: steps.check_release.outputs.skip == 'false'
         shell: pwsh
         run: |
-          $date = (git show -s --format=%cd --date=short ${{ github.event.head_commit.id }}).Trim()
-          "date=$date" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
-      - name: Format commit message for release notes
-        id: formatted_message
-        shell: pwsh
-        env:
-          COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
-        run: |
-          $msg = @()
-          foreach ($line in $env:COMMIT_MESSAGE -split "`n") { $msg += "- $line" }
-          $body = $msg -join "`n"
-          "body<<EOF" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
-          "$body" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
-          "EOF" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          pwsh -NoProfile -ExecutionPolicy Bypass -File .github/scripts/build-release-notes.ps1 -ChangelogMode -OutputPath release-notes.md
+          Write-Host "Release notes preview:"
+          Get-Content release-notes.md
+
       - name: Upload GitHub release assets
         if: steps.check_release.outputs.skip == 'false'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ needs.build.outputs.new_tag }}
           name: ${{ needs.build.outputs.new_tag }}
-          body: |
-            **${{ steps.commit_date.outputs.date }}**
-            ${{ steps.formatted_message.outputs.body }}
+          body_path: release-notes.md
           files: |
             release_artifacts/WinMemoryCleaner.exe
             release_artifacts/WinMemoryCleaner.zip
             release_artifacts/checksums.txt
           draft: true
           generate_release_notes: false
-      
+
       - name: 🚀 Enable Verification Workflow
         if: steps.check_release.outputs.skip == 'false'
         env:
@@ -268,3 +203,12 @@ jobs:
         run: |
           Write-Host "New release created. Re-enabling the daily package verification workflow."
           gh workflow enable verify-and-test-packages.yml
+
+      - name: Recreate develop branch from main
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        shell: pwsh
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B develop
+          git push -f origin develop

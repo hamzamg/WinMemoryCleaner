@@ -1,12 +1,12 @@
-﻿using System;
+﻿// Copyright (c) Igor Mundstein.
+// SPDX-License-Identifier: GPL-3.0-only
+// Source: https://github.com/IgorMundstein/WinMemoryCleaner
 
-#pragma warning disable CS1591 // Missing XML comment for publicly visible type or member
+using System;
+using System.Net;
 
 namespace WinMemoryCleaner
 {
-    /// <summary>
-    /// Constants
-    /// </summary>
     public static class Constants
     {
         public static class App
@@ -15,11 +15,10 @@ namespace WinMemoryCleaner
             public const int AutoUpdateInterval = 24; // Hour
             public const string EmbeddedResourcePath = "WinMemoryCleaner.Resources.";
             public const string EmbeddedResourcePathExtension = ".json";
+            public const string HeaderIconResourceKey = "ApplicationHeaderIcon";
             public const string Id = "C7F29A45-8B3E-4D2F-9A1C-5E7B2D4F8C6A";
-            public const string IconsResourcePath = EmbeddedResourcePath + "Images.";
             public const string KeyFile = "WinMemoryCleaner.snk";
             public const string License = "GPL-3.0";
-            public const string HeaderIconResourceKey = "ApplicationHeaderIcon";
             public const string LocalizationResourcePath = EmbeddedResourcePath + "Localization.";
             public const string Name = "WinMemoryCleaner";
             public const string Shortcut = "Windows Memory Cleaner.lnk";
@@ -33,38 +32,12 @@ namespace WinMemoryCleaner
                 public const string Name = "Igor Mundstein";
             }
 
-            public static class Certificate
-            {
-                public static class Release
-                {
-                    public const string Thumbprint = "9D201FB199626ABE7DA32FBE47013FC023670F9B";
-                }
-
-                public static class Test
-                {
-                    public const string Thumbprint = "2187092935C12F90727B29AD6913A7F89817B942";
-                }
-            }
-
             public static class CommandLineArgument
             {
                 public const string Install = "Install";
                 public const string Reset = "Reset";
                 public const string Service = "Service";
                 public const string Uninstall = "Uninstall";
-            }
-
-            public static class Defaults
-            {
-                public static readonly string Path = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
-            }
-
-            public static class Donation
-            {
-                public static readonly Uri BitcoinUri = new Uri("https://www.blockchain.com/explorer/addresses/btc/bc1qu884q5r2uqugvdhyk8l6waakumeve7jykqp7ap");
-                public static readonly Uri EthereumUri = new Uri("https://www.blockchain.com/explorer/addresses/eth/0xb71A94733B0578D155D9A765E0d2C4dA0f44156d");
-                public static readonly Uri GitHubSponsorUri = new Uri("https://github.com/sponsors/IgorMundstein");
-                public static readonly Uri KofiUri = new Uri("https://ko-fi.com/igormundstein");
             }
 
             public static class Registry
@@ -87,9 +60,14 @@ namespace WinMemoryCleaner
                 public static readonly Uri LatestExeUri = new Uri(GitHub + "/releases/latest/download/WinMemoryCleaner.exe");
                 public static readonly Uri Uri = new Uri(GitHub);
             }
+            public static class Support
+            {
+                public static readonly Uri GitHubSponsorUri = new Uri("https://github.com/sponsors/IgorMundstein");
+                public static readonly Uri KofiUri = new Uri("https://ko-fi.com/igormundstein");
+            }
         }
 
-        public static class Windows
+        public static class Win
         {
             public static class Console
             {
@@ -131,9 +109,12 @@ namespace WinMemoryCleaner
             {
                 public static class Name
                 {
+                    public const string BrazilianPortuguese = "pt-BR";
                     public const string English = "en";
-                    public const string PortugueseBrazil = "pt-BR";
-                    public const string PortuguesePortugal = "pt-PT";
+                    public const string EuropeanPortuguese = "pt-PT";
+                    public const string Serbian = "sr";
+                    public const string SerbianCyrillic = "sr-Cyrl";
+                    public const string SerbianLatin = "sr-Latn";
                     public const string SimplifiedChinese = "zh-Hans";
                     public const string TraditionalChinese = "zh-Hant";
                 }
@@ -149,6 +130,11 @@ namespace WinMemoryCleaner
             public static class PrivilegeAttribute
             {
                 public const int Enabled = 2;
+            }
+
+            public static class Protocol
+            {
+                public const SecurityProtocolType Tls12 = (SecurityProtocolType)3072; // 0xC00 - TLS 1.2
             }
 
             public static class ShowWindow
@@ -167,6 +153,8 @@ namespace WinMemoryCleaner
                 public const int SystemCombinePhysicalMemoryInformation = 130; // 0x82
                 public const int SystemFileCacheInformation = 21; // 0x15
                 public const int SystemMemoryListInformation = 80; // 0x50
+                public const int SystemPageFileInformation = 18; // 0x12
+                public const int SystemPhysicalMemoryInformation = 73; // 0x49
                 public const int SystemRegistryReconciliationInformation = 155; // 0x9B
             }
 
@@ -181,4 +169,3 @@ namespace WinMemoryCleaner
     }
 }
 
-#pragma warning restore CS1591 // Missing XML comment for publicly visible type or member
