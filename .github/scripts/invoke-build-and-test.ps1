@@ -6,6 +6,7 @@ param(
     [string]$TestAdapterPath = 'src\packages\NUnitTestAdapter.2.1.1\tools',
     [string]$ResultsDirectory = 'TestResults',
     [string]$TrxFileName = 'TestResults.trx',
+    [int]$MinimumTestCount = 421,
     [switch]$SkipRestore,
     [switch]$SkipTests,
     [switch]$DisableSharedCompilation
@@ -100,3 +101,29 @@ Write-Host "Running unit tests on $testAssembly with $vstestPath..."
 if ($LASTEXITCODE -ne 0) {
     throw "Unit tests failed with exit code $LASTEXITCODE."
 }
+
+$trxPath = Join-Path $ResultsDirectory $TrxFileName
+if (-not (Test-Path -LiteralPath $trxPath -PathType Leaf)) {
+    throw "Test results file not found: $trxPath"
+}
+
+[xml]$trx = Get-Content -LiteralPath $trxPath -Raw
+$counters = $trx.TestRun.ResultSummary.Counters
+if ($null -eq $counters) {
+    throw "Test result counters not found in $trxPath"
+}
+
+$total = [int]$counters.total
+$executed = [int]$counters.executed
+$passed = [int]$counters.passed
+$failed = [int]$counters.failed
+
+if ($failed -ne 0 -or $executed -ne $total -or $passed -ne $total) {
+    throw "Unit test counters indicate incomplete or failed execution (total=$total, executed=$executed, passed=$passed, failed=$failed)."
+}
+
+if ($executed -lt $MinimumTestCount) {
+    throw "Discovered test count regressed: expected at least $MinimumTestCount executed tests, found $executed."
+}
+
+Write-Host "Test count gate passed: $executed executed, $passed passed, 0 failed (minimum $MinimumTestCount)."

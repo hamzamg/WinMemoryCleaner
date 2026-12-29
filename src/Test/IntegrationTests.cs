@@ -557,7 +557,7 @@ namespace WinMemoryCleaner.Test
                 foreach (var level in levels)
                 {
                     var log = new Log(level, string.Format(CultureInfo.InvariantCulture, "Test {0} message", level), null, "TestMethod");
-                    try { Logger.Log(log); } catch { }
+                    Logger.Log(log);
                 }
             }
 
@@ -599,7 +599,7 @@ namespace WinMemoryCleaner.Test
                     App.SetPriority(Settings.RunOnPriority);
 
                     // Step 4: Perform optimization
-                    try { App.ReleaseMemory(); } catch { }
+                    App.ReleaseMemory();
 
                     // Step 5: Verify settings are still intact
                     Assert.AreEqual(Enums.Priority.Normal, Settings.RunOnPriority);

@@ -14,7 +14,6 @@ namespace WinMemoryCleaner.Test
         public void ResetSettingsAfterAllTests()
         {
             Settings.Reset(true);
-            Assert.IsTrue(true, "Settings have been reset to defaults");
         }
     }
 }
