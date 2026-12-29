@@ -1032,6 +1032,53 @@ namespace WinMemoryCleaner
         }
 
         /// <summary>
+        /// Gets or sets the theme preference.
+        /// </summary>
+        /// <value>
+        /// The theme preference.
+        /// </value>
+        public Enums.Theme Theme
+        {
+            get { return Settings.Theme; }
+            set
+            {
+                try
+                {
+                    IsBusy = true;
+
+                    Settings.Theme = value;
+                    Settings.Save();
+                    ThemeManager.Theme = value;
+
+                    RaisePropertyChanged();
+                }
+                finally
+                {
+                    IsBusy = false;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Gets the localized theme options.
+        /// </summary>
+        /// <value>
+        /// The theme options.
+        /// </value>
+        public List<KeyValuePair<Enums.Theme, string>> ThemeItems
+        {
+            get
+            {
+                return new List<KeyValuePair<Enums.Theme, string>>
+                {
+                    new KeyValuePair<Enums.Theme, string>(Enums.Theme.System, Localizer.String.System),
+                    new KeyValuePair<Enums.Theme, string>(Enums.Theme.Dark, Localizer.String.Dark),
+                    new KeyValuePair<Enums.Theme, string>(Enums.Theme.Light, Localizer.String.Light)
+                };
+            }
+        }
+
+        /// <summary>
         /// Gets or sets a value indicating can [use hotkey].
         /// </summary>
         /// <value>
@@ -1938,7 +1985,7 @@ namespace WinMemoryCleaner
                 IsBusy = true;
 
                 Settings.Reset(true);
-                ThemeManager.Theme = Enums.Theme.Dark;
+                ThemeManager.Theme = Settings.Theme;
 
                 FontSize = Settings.FontSize;
                 OptimizationKey = Settings.OptimizationKey;

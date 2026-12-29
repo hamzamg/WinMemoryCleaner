@@ -1,0 +1,110 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="100%" height="100%">
+  <defs>
+    <!-- Soft modern drop shadow -->
+    <filter id="softShadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="6" stdDeviation="8" flood-color="#0F172A" flood-opacity="0.16"/>
+    </filter>
+
+    <!-- Transparent center cutout mask -->
+    <mask id="centerCutout">
+      <rect width="512" height="512" fill="#FFFFFF"/>
+      <circle cx="256" cy="256" r="24" fill="#000000"/>
+    </mask>
+
+    <!-- Base gradients for the 4 arms -->
+    <linearGradient id="gradRed" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FF1E3C"/>
+      <stop offset="60%" stop-color="#DC2626"/>
+      <stop offset="100%" stop-color="#991B1B"/>
+    </linearGradient>
+
+    <linearGradient id="gradGreen" x1="100%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#A3E635"/>
+      <stop offset="50%" stop-color="#22C55E"/>
+      <stop offset="100%" stop-color="#15803D"/>
+    </linearGradient>
+
+    <linearGradient id="gradYellow" x1="100%" y1="100%" x2="0%" y2="0%">
+      <stop offset="0%" stop-color="#FBBF24"/>
+      <stop offset="55%" stop-color="#F97316"/>
+      <stop offset="100%" stop-color="#EA580C"/>
+    </linearGradient>
+
+    <linearGradient id="gradBlue" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#0284C7"/>
+      <stop offset="50%" stop-color="#0EA5E9"/>
+      <stop offset="100%" stop-color="#38BDF8"/>
+    </linearGradient>
+
+    <!-- 1. foldLight and foldDark for Red arm -->
+    <linearGradient id="foldLightRed" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFE4E6" stop-opacity="0.55"/>
+      <stop offset="100%" stop-color="#EF4444" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="foldDarkRed" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#7F1D1D" stop-opacity="0.80"/>
+      <stop offset="100%" stop-color="#B91C1C" stop-opacity="0.10"/>
+    </linearGradient>
+
+    <!-- 2. foldLight and foldDark for Green arm -->
+    <linearGradient id="foldLightGreen" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ECFCCB" stop-opacity="0.50"/>
+      <stop offset="100%" stop-color="#84CC16" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="foldDarkGreen" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#14532D" stop-opacity="0.80"/>
+      <stop offset="100%" stop-color="#15803D" stop-opacity="0.10"/>
+    </linearGradient>
+
+    <!-- 3. foldLight and foldDark for Yellow/Orange arm -->
+    <linearGradient id="foldLightYellow" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FEF9C3" stop-opacity="0.55"/>
+      <stop offset="100%" stop-color="#FBBF24" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="foldDarkYellow" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#9A3412" stop-opacity="0.80"/>
+      <stop offset="100%" stop-color="#EA580C" stop-opacity="0.10"/>
+    </linearGradient>
+
+    <!-- 4. foldLight and foldDark for Blue arm -->
+    <linearGradient id="foldLightBlue" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#E0F2FE" stop-opacity="0.55"/>
+      <stop offset="100%" stop-color="#38BDF8" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="foldDarkBlue" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#075985" stop-opacity="0.82"/>
+      <stop offset="100%" stop-color="#0284C7" stop-opacity="0.10"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Masked group for transparent center cutout -->
+  <g mask="url(#centerCutout)">
+    <!-- Arm 1: Red (0 degrees) -->
+    <g filter="url(#softShadow)" transform="rotate(0 256 256)">
+      <path d="M 234,38 Q 242,38 240,48 L 234,158 C 234,188 205,205 212,226 C 218,242 232,242 238,246 L 226,268 C 175,262 96,228 84,172 Q 80,146 102,130 L 224,46 Q 229,38 234,38 Z" fill="url(#gradRed)"/>
+      <path d="M 234,62 L 231,156 C 228,185 178,198 152,222 C 130,218 105,196 102,174 C 100,154 128,132 234,62 Z" fill="url(#foldLightRed)"/>
+      <path d="M 102,174 C 108,206 165,225 226,236 L 234,210 C 185,202 140,182 128,152 Z" fill="url(#foldDarkRed)"/>
+    </g>
+
+    <!-- Arm 2: Green (90 degrees) -->
+    <g filter="url(#softShadow)" transform="rotate(90 256 256)">
+      <path d="M 234,38 Q 242,38 240,48 L 234,158 C 234,188 205,205 212,226 C 218,242 232,242 238,246 L 226,268 C 175,262 96,228 84,172 Q 80,146 102,130 L 224,46 Q 229,38 234,38 Z" fill="url(#gradGreen)"/>
+      <path d="M 234,62 L 231,156 C 228,185 178,198 152,222 C 130,218 105,196 102,174 C 100,154 128,132 234,62 Z" fill="url(#foldLightGreen)"/>
+      <path d="M 102,174 C 108,206 165,225 226,236 L 234,210 C 185,202 140,182 128,152 Z" fill="url(#foldDarkGreen)"/>
+    </g>
+
+    <!-- Arm 3: Yellow/Orange (180 degrees) -->
+    <g filter="url(#softShadow)" transform="rotate(180 256 256)">
+      <path d="M 234,38 Q 242,38 240,48 L 234,158 C 234,188 205,205 212,226 C 218,242 232,242 238,246 L 226,268 C 175,262 96,228 84,172 Q 80,146 102,130 L 224,46 Q 229,38 234,38 Z" fill="url(#gradYellow)"/>
+      <path d="M 234,62 L 231,156 C 228,185 178,198 152,222 C 130,218 105,196 102,174 C 100,154 128,132 234,62 Z" fill="url(#foldLightYellow)"/>
+      <path d="M 102,174 C 108,206 165,225 226,236 L 234,210 C 185,202 140,182 128,152 Z" fill="url(#foldDarkYellow)"/>
+    </g>
+
+    <!-- Arm 4: Blue (270 degrees) -->
+    <g filter="url(#softShadow)" transform="rotate(270 256 256)">
+      <path d="M 234,38 Q 242,38 240,48 L 234,158 C 234,188 205,205 212,226 C 218,242 232,242 238,246 L 226,268 C 175,262 96,228 84,172 Q 80,146 102,130 L 224,46 Q 229,38 234,38 Z" fill="url(#gradBlue)"/>
+      <path d="M 234,62 L 231,156 C 228,185 178,198 152,222 C 130,218 105,196 102,174 C 100,154 128,132 234,62 Z" fill="url(#foldLightBlue)"/>
+      <path d="M 102,174 C 108,206 165,225 226,236 L 234,210 C 185,202 140,182 128,152 Z" fill="url(#foldDarkBlue)"/>
+    </g>
+  </g>
+</svg>

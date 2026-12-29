@@ -19,7 +19,18 @@ namespace WinMemoryCleaner
             Padding = new Padding(4);
             Renderer = new ToolStripRenderer();
             ShowCheckMargin = false;
-            ShowImageMargin = false;            
+            ShowImageMargin = false;
+
+            ApplyTheme();
+        }
+
+        /// <summary>
+        /// Re-applies the current theme colors and Windows 11 border attributes without rebuilding menu items.
+        /// </summary>
+        public void ApplyTheme()
+        {
+            BackColor = ThemeManager.PrimaryBackgroundColor;
+            ForeColor = ThemeManager.SecondaryForegroundColor;
 
             // Rounded border
             var windowCornerPreference = Constants.Windows.DesktopWindowManager.Value.WindowCornerPreferenceRound;

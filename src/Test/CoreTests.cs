@@ -1317,6 +1317,200 @@ namespace WinMemoryCleaner.Test
 
                 Assert.IsNotNull(themes);
             }
+
+            [Test]
+            public void Themes_ContainsSystemDarkAndLight()
+            {
+                var themes = ThemeManager.Themes;
+
+                Assert.Contains(Enums.Theme.System, themes);
+                Assert.Contains(Enums.Theme.Dark, themes);
+                Assert.Contains(Enums.Theme.Light, themes);
+            }
+
+            [Test]
+            public void SystemTheme_ResolvesEffectiveThemesFromPersonalization()
+            {
+                var originalTheme = ThemeManager.Theme;
+                try
+                {
+                    bool appsUseLightTheme, systemUsesLightTheme;
+                    WindowsThemeService.GetPersonalizationValues(out appsUseLightTheme, out systemUsesLightTheme);
+
+                    ThemeManager.Theme = Enums.Theme.System;
+
+                    Assert.AreEqual(Enums.Theme.System, ThemeManager.Theme);
+                    Assert.AreEqual(appsUseLightTheme ? Enums.Theme.Light : Enums.Theme.Dark, ThemeManager.EffectiveTheme);
+                    Assert.AreEqual(systemUsesLightTheme ? Enums.Theme.Light : Enums.Theme.Dark, ThemeManager.EffectiveShellTheme);
+                }
+                finally
+                {
+                    ThemeManager.Theme = originalTheme;
+                    ThemeManager.Refresh();
+                }
+            }
+
+            [Test]
+            public void EffectiveThemeChanged_RaisedWhenPreferenceChangesEffectiveTheme()
+            {
+                var originalTheme = ThemeManager.Theme;
+                var changeCount = 0;
+                EventHandler handler = (sender, e) => changeCount++;
+
+                try
+                {
+                    ThemeManager.EffectiveThemeChanged += handler;
+
+                    ThemeManager.Theme = Enums.Theme.Light;
+                    Assert.AreEqual(Enums.Theme.Light, ThemeManager.EffectiveTheme);
+                    Assert.AreEqual(Enums.Theme.Light, ThemeManager.EffectiveShellTheme);
+                    Assert.AreEqual(1, changeCount);
+
+                    ThemeManager.Theme = Enums.Theme.Dark;
+                    Assert.AreEqual(Enums.Theme.Dark, ThemeManager.EffectiveTheme);
+                    Assert.AreEqual(Enums.Theme.Dark, ThemeManager.EffectiveShellTheme);
+                    Assert.AreEqual(2, changeCount);
+
+                    ThemeManager.Theme = Enums.Theme.Dark;
+                    Assert.AreEqual(2, changeCount);
+                }
+                finally
+                {
+                    ThemeManager.EffectiveThemeChanged -= handler;
+                    ThemeManager.Theme = originalTheme;
+                    ThemeManager.Refresh();
+                }
+            }
+
+            [Test]
+            public void Refresh_DoesNotThrow()
+            {
+                Assert.DoesNotThrow(() => ThemeManager.Refresh());
+            }
+        }
+
+        #endregion
+
+        #region WindowsThemeService Tests
+
+        [TestFixture]
+        public class WindowsThemeServiceTests
+        {
+            [Test]
+            public void ResolveAppTheme_WithSystemPreference_FollowsAppsUseLightTheme()
+            {
+                Assert.AreEqual(Enums.Theme.Dark, WindowsThemeService.ResolveAppTheme(Enums.Theme.System, false));
+                Assert.AreEqual(Enums.Theme.Light, WindowsThemeService.ResolveAppTheme(Enums.Theme.System, true));
+            }
+
+            [Test]
+            public void ResolveShellTheme_WithSystemPreference_FollowsSystemUsesLightTheme()
+            {
+                Assert.AreEqual(Enums.Theme.Dark, WindowsThemeService.ResolveShellTheme(Enums.Theme.System, false));
+                Assert.AreEqual(Enums.Theme.Light, WindowsThemeService.ResolveShellTheme(Enums.Theme.System, true));
+            }
+
+            [Test]
+            public void ResolveThemes_Independently_RespectsAppAndShellValues()
+            {
+                Assert.AreEqual(Enums.Theme.Light, WindowsThemeService.ResolveAppTheme(Enums.Theme.System, true));
+                Assert.AreEqual(Enums.Theme.Dark, WindowsThemeService.ResolveShellTheme(Enums.Theme.System, false));
+
+                Assert.AreEqual(Enums.Theme.Dark, WindowsThemeService.ResolveAppTheme(Enums.Theme.System, false));
+                Assert.AreEqual(Enums.Theme.Light, WindowsThemeService.ResolveShellTheme(Enums.Theme.System, true));
+            }
+
+            [Test]
+            public void ResolveThemes_WithExplicitPreference_IgnoresPersonalizationValues()
+            {
+                Assert.AreEqual(Enums.Theme.Dark, WindowsThemeService.ResolveAppTheme(Enums.Theme.Dark, true));
+                Assert.AreEqual(Enums.Theme.Light, WindowsThemeService.ResolveAppTheme(Enums.Theme.Light, false));
+                Assert.AreEqual(Enums.Theme.Dark, WindowsThemeService.ResolveShellTheme(Enums.Theme.Dark, true));
+                Assert.AreEqual(Enums.Theme.Light, WindowsThemeService.ResolveShellTheme(Enums.Theme.Light, false));
+            }
+
+            [Test]
+            public void GetPersonalizationValues_DoesNotThrow()
+            {
+                bool appsUseLightTheme, systemUsesLightTheme;
+
+                Assert.DoesNotThrow(() => WindowsThemeService.GetPersonalizationValues(out appsUseLightTheme, out systemUsesLightTheme));
+            }
+        }
+
+        #endregion
+
+        #region IconAssetProvider Tests
+
+        [TestFixture]
+        public class IconAssetProviderTests
+        {
+            [TestFixtureSetUp]
+            public void TestFixtureSetUp()
+            {
+                if (System.Windows.Application.ResourceAssembly == null)
+                    System.Windows.Application.ResourceAssembly = typeof(App).Assembly;
+            }
+
+            [Test]
+            public void GetWindowAndHeaderIcons_ReturnFrozenSourcesForBothThemes()
+            {
+                foreach (var theme in new[] { Enums.Theme.Dark, Enums.Theme.Light })
+                {
+                    var windowIcon = IconAssetProvider.GetWindowIcon(theme);
+                    var headerIcon = IconAssetProvider.GetHeaderIcon(theme);
+
+                    Assert.IsNotNull(windowIcon);
+                    Assert.IsNotNull(headerIcon);
+                    Assert.IsTrue(windowIcon.IsFrozen);
+                    Assert.IsTrue(headerIcon.IsFrozen);
+                    Assert.AreSame(windowIcon, IconAssetProvider.GetWindowIcon(theme));
+                    Assert.AreSame(headerIcon, IconAssetProvider.GetHeaderIcon(theme));
+                }
+            }
+
+            [Test]
+            public void GetHeaderIcon_MatchesOriginalHeaderSize()
+            {
+                var headerIcon = IconAssetProvider.GetHeaderIcon(ThemeManager.EffectiveTheme) as System.Windows.Media.Imaging.BitmapImage;
+                var windowIcon = IconAssetProvider.GetWindowIcon(ThemeManager.EffectiveTheme) as System.Windows.Media.Imaging.BitmapImage;
+
+                Assert.IsNotNull(headerIcon);
+                Assert.IsNotNull(windowIcon);
+                Assert.AreEqual(16, headerIcon.PixelWidth);
+                Assert.AreEqual(16, headerIcon.PixelHeight);
+                Assert.AreEqual(32, windowIcon.PixelWidth);
+                Assert.AreEqual(32, windowIcon.PixelHeight);
+            }
+
+            [Test]
+            public void GetTrayIcon_ReturnsSharedIconForBothThemes()
+            {
+                using (var notifyIcon = new System.Windows.Forms.NotifyIcon())
+                using (var notificationService = new NotificationService(notifyIcon))
+                {
+                    var originalTheme = ThemeManager.Theme;
+                    try
+                    {
+                        bool appsUseLightTheme, systemUsesLightTheme;
+                        WindowsThemeService.GetPersonalizationValues(out appsUseLightTheme, out systemUsesLightTheme);
+
+                        var systemShellTheme = systemUsesLightTheme ? Enums.Theme.Light : Enums.Theme.Dark;
+                        var oppositeTheme = systemShellTheme == Enums.Theme.Dark ? Enums.Theme.Light : Enums.Theme.Dark;
+
+                        ThemeManager.Theme = systemShellTheme;
+                        Assert.IsTrue(IconAssetProvider.IsSharedIcon(notifyIcon.Icon));
+
+                        ThemeManager.Theme = oppositeTheme;
+                        Assert.IsTrue(IconAssetProvider.IsSharedIcon(notifyIcon.Icon));
+                    }
+                    finally
+                    {
+                        ThemeManager.Theme = originalTheme;
+                        ThemeManager.Refresh();
+                    }
+                }
+            }
         }
 
         #endregion
