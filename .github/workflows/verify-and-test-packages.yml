@@ -216,10 +216,14 @@ jobs:
             echo "e2e_result=$E2E" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
           }
 
-          Write-Host "===[Scoop] Ensuring Scoop is installed==="
+          Write-Host "===[Scoop] Checking for preinstalled Scoop==="
           try {
             if (-not (Get-Command scoop -ErrorAction SilentlyContinue)) {
-              irm get.scoop.sh | iex
+              Write-Host "[Scoop] ⚠️ Scoop is not preinstalled; skipping verification without executing remote installer code."
+              $published = "false"
+              $e2e_result = "skipped"
+              Set-Outputs -Published $published -E2E $e2e_result
+              exit 0
             }
             if (-not (scoop bucket list | Select-String -Pattern '^\s*extras(\s|$)' -Quiet)) {
               scoop bucket add $bucket
