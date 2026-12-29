@@ -38,12 +38,9 @@
                             KeyboardNavigation.TabNavigation="None"
                             Orientation="Horizontal"
                             VerticalAlignment="Center">
-                    <Image Height="48"
-                           RenderOptions.BitmapScalingMode="Fant"
-                           RenderOptions.EdgeMode="Aliased"
+                    <Image RenderOptions.BitmapScalingMode="Fant"
                            Source="{DynamicResource ApplicationHeaderIcon}"
-                           VerticalAlignment="Center"
-                           Width="48" />
+                           VerticalAlignment="Center" />
                     <TextBlock FontWeight="Normal"
                                Margin="5, 0, 0, 0"
                                Text="{Binding Title}"

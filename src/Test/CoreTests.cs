@@ -1470,6 +1470,20 @@ namespace WinMemoryCleaner.Test
             }
 
             [Test]
+            public void GetHeaderIcon_MatchesOriginalHeaderSize()
+            {
+                var headerIcon = IconAssetProvider.GetHeaderIcon(ThemeManager.EffectiveTheme) as System.Windows.Media.Imaging.BitmapImage;
+                var windowIcon = IconAssetProvider.GetWindowIcon(ThemeManager.EffectiveTheme) as System.Windows.Media.Imaging.BitmapImage;
+
+                Assert.IsNotNull(headerIcon);
+                Assert.IsNotNull(windowIcon);
+                Assert.AreEqual(16, headerIcon.PixelWidth);
+                Assert.AreEqual(16, headerIcon.PixelHeight);
+                Assert.AreEqual(32, windowIcon.PixelWidth);
+                Assert.AreEqual(32, windowIcon.PixelHeight);
+            }
+
+            [Test]
             public void GetTrayIcon_ReturnsSharedIconForBothThemes()
             {
                 using (var notifyIcon = new System.Windows.Forms.NotifyIcon())

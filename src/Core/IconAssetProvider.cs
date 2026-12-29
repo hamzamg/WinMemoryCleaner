@@ -16,7 +16,7 @@ namespace WinMemoryCleaner
     {
         private const string ResourceUriFormat = "pack://application:,,,/WinMemoryCleaner;component/Resources/Images/{0}";
         private const int WindowIconSize = 32;
-        private const int HeaderIconSize = 48;
+        private const int HeaderIconSize = 16;
 
         private static readonly object _lockObject = new object();
         private static readonly Dictionary<string, ImageSource> _imageSources = new Dictionary<string, ImageSource>(StringComparer.Ordinal);
