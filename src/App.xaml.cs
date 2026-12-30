@@ -18,6 +18,7 @@ using System.Threading;
 using System.Windows;
 using System.Windows.Forms;
 using System.Windows.Threading;
+using System.Xml;
 
 namespace WinMemoryCleaner
 {
@@ -153,15 +154,20 @@ namespace WinMemoryCleaner
             Version = Helper.GetVersion();
 
             // Check if app is already running
-            bool createdNew;
-
-            _mutex = new Mutex(true, Constants.App.Id, out createdNew);
+            bool abandoned;
+            var createdNew = TryCreateInstanceMutex(Constants.App.Id, out _mutex, out abandoned);
             _isRunning = !createdNew;
+
+            if (abandoned)
+            {
+                Logger.Warning("Abandoned application mutex detected; recovered primary instance ownership.");
+            }
 
             // App Migration
             if (!_isRunning)
             {
                 Migrator.Run();
+                ValidateStartupTask(Path);
             }
 
             // App priority
@@ -1006,6 +1012,165 @@ namespace WinMemoryCleaner
                         Logger.Debug("Failed to terminate process: " + ex.GetMessage());
                     }
                 }
+            }
+        }
+
+        internal static string GetStartupTaskCommand(string taskXml)
+        {
+            if (string.IsNullOrWhiteSpace(taskXml))
+            {
+                return null;
+            }
+
+            try
+            {
+                var settings = new XmlReaderSettings
+                {
+                    DtdProcessing = DtdProcessing.Prohibit,
+                    XmlResolver = null
+                };
+
+                var document = new XmlDocument { XmlResolver = null };
+
+                using (var reader = XmlReader.Create(new StringReader(taskXml), settings))
+                {
+                    document.Load(reader);
+                }
+                var node = document.SelectSingleNode("/*[local-name()='Task']/*[local-name()='Actions']/*[local-name()='Exec']/*[local-name()='Command']");
+                var command = node != null ? node.InnerText : null;
+
+                if (string.IsNullOrWhiteSpace(command))
+                {
+                    return null;
+                }
+
+                var trimmed = command.Trim();
+
+                if (trimmed.Length >= 2 && trimmed[0] == '"' && trimmed[trimmed.Length - 1] == '"')
+                {
+                    trimmed = trimmed.Substring(1, trimmed.Length - 2);
+                }
+
+                return trimmed;
+            }
+            catch (Exception ex)
+            {
+                Logger.Debug("Failed to parse startup task XML: " + ex.GetMessage());
+                return null;
+            }
+        }
+
+        internal static bool IsStartupTaskCommandValid(string taskXml, string expectedPath)
+        {
+            var command = GetStartupTaskCommand(taskXml);
+
+            return !string.IsNullOrWhiteSpace(command) && Helper.IsExecutablePathMatch(command, expectedPath);
+        }
+
+        internal static string ReadStartupTaskXml()
+        {
+            using (var process = new Process())
+            {
+                process.StartInfo = new ProcessStartInfo("schtasks")
+                {
+                    Arguments = string.Format(CultureInfo.InvariantCulture, @"/QUERY /TN ""{0}"" /XML /FO LIST", Constants.App.Title),
+                    CreateNoWindow = true,
+                    RedirectStandardError = true,
+                    RedirectStandardOutput = true,
+                    UseShellExecute = false,
+                    WindowStyle = ProcessWindowStyle.Hidden
+                };
+
+                process.Start();
+                var output = process.StandardOutput.ReadToEnd();
+                process.WaitForExit(5000);
+
+                return process.ExitCode == Constants.Win.SystemErrorCode.ErrorSuccess ? output : null;
+            }
+        }
+
+        internal static bool TryCreateInstanceMutex(string name, out Mutex mutex, out bool abandoned)
+        {
+            abandoned = false;
+            mutex = null;
+            bool createdNew;
+
+            try
+            {
+                mutex = new Mutex(false, name, out createdNew);
+                var acquired = false;
+
+                try
+                {
+                    acquired = mutex.WaitOne(0);
+                }
+                catch (AbandonedMutexException)
+                {
+                    abandoned = true;
+                    return true;
+                }
+
+                if (!createdNew || !acquired)
+                {
+                    if (acquired)
+                    {
+                        mutex.ReleaseMutex();
+                    }
+
+                    mutex.Dispose();
+                    mutex = null;
+                }
+
+                return createdNew && acquired;
+            }
+            catch
+            {
+                if (mutex != null)
+                {
+                    mutex.Dispose();
+                    mutex = null;
+                }
+
+                return false;
+            }
+        }
+
+        internal static void ValidateStartupTask(string expectedPath, Func<string> taskXmlReader = null, Action taskRemover = null)
+        {
+            if (string.IsNullOrWhiteSpace(expectedPath))
+            {
+                return;
+            }
+
+            var reader = taskXmlReader ?? ReadStartupTaskXml;
+            var remover = taskRemover ?? (() => RunOnStartup(false));
+
+            string taskXml;
+
+            try
+            {
+                taskXml = reader();
+            }
+            catch (Exception ex)
+            {
+                Logger.Debug("Failed to query startup task: " + ex.GetMessage());
+                return;
+            }
+
+            if (string.IsNullOrWhiteSpace(taskXml) || IsStartupTaskCommandValid(taskXml, expectedPath))
+            {
+                return;
+            }
+
+            Logger.Warning("Startup task points to an unexpected executable; removing orphaned task.");
+
+            try
+            {
+                remover();
+            }
+            catch (Exception ex)
+            {
+                Logger.Debug("Failed to remove orphaned startup task: " + ex.GetMessage());
             }
         }
 

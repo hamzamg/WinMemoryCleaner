@@ -14,6 +14,7 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Runtime.Serialization;
 using System.Security.Cryptography.X509Certificates;
+using System.Threading;
 
 namespace WinMemoryCleaner.Test
 {
@@ -831,6 +832,8 @@ namespace WinMemoryCleaner.Test
 
         public sealed class HelperTests
         {
+            private static Mutex _abandonedMutexHandle;
+
             private const string TrustedSignerCertificateBase64 =
                 "MIIDfTCCAmWgAwIBAgIUXCP7O0pTTE1lX/q45MOMJwTG/qcwDQYJKoZIhvcNAQELBQAwbDELMAkGA1UEBhMCVVMxETAP" +
                 "BgNVBAgMCERlbGF3YXJlMQ4wDAYDVQQHDAVMZXdlczEcMBoGA1UECgwTU2lnblBhdGggRm91bmRhdGlvbjEcMBoGA1UE" +
@@ -1453,6 +1456,115 @@ namespace WinMemoryCleaner.Test
 
                 Assert.DoesNotThrow(() => App.TerminateMatchingInstances(null, 100, expectedPath));
                 Assert.DoesNotThrow(() => App.TerminateMatchingInstances("WinMemoryCleaner", 100, expectedPath, _ => { throw new InvalidOperationException("enumeration failed"); }));
+            }
+
+            [Test]
+            public void App_GetStartupTaskCommand_HandlesQuotedEscapedAndMalformedXml()
+            {
+                const string expected = @"C:\Program Files\WinMemory Cleaner\WinMemoryCleaner.exe";
+                var validXml = "<?xml version=\"1.0\" encoding=\"UTF-16\"?><Task xmlns=\"http://schemas.microsoft.com/windows/2004/02/mit/task\"><Actions Context=\"Author\"><Exec><Command>\"" + System.Security.SecurityElement.Escape(expected) + "\"</Command></Exec></Actions></Task>";
+                var unquotedXml = "<Task><Actions><Exec><Command>" + System.Security.SecurityElement.Escape(expected) + "</Command></Exec></Actions></Task>";
+                var orphanXml = "<Task><Actions><Exec><Command>\"C:\\Unrelated\\Other.exe\"</Command></Exec></Actions></Task>";
+
+                Assert.AreEqual(expected, App.GetStartupTaskCommand(validXml));
+                Assert.AreEqual(expected, App.GetStartupTaskCommand(unquotedXml));
+                Assert.IsTrue(App.IsStartupTaskCommandValid(validXml, expected.ToUpperInvariant()));
+                Assert.IsFalse(App.IsStartupTaskCommandValid(orphanXml, expected));
+                Assert.IsNull(App.GetStartupTaskCommand("<Task><Actions>"));
+                Assert.IsNull(App.GetStartupTaskCommand("<Task><Actions><Exec></Exec></Actions></Task>"));
+                Assert.IsNull(App.GetStartupTaskCommand(null));
+            }
+
+            [Test]
+            public void App_ValidateStartupTask_RemovesOnlyOrphanedTasks()
+            {
+                var expected = Assembly.GetExecutingAssembly().Location;
+                var validXml = "<Task><Actions><Exec><Command>\"" + System.Security.SecurityElement.Escape(expected) + "\"</Command></Exec></Actions></Task>";
+                var orphanXml = "<Task><Actions><Exec><Command>\"C:\\Unrelated\\Other.exe\"</Command></Exec></Actions></Task>";
+                var removed = 0;
+
+                Action remover = () => removed++;
+
+                App.ValidateStartupTask(expected, () => validXml, remover);
+                App.ValidateStartupTask(expected, () => null, remover);
+                App.ValidateStartupTask(expected, () => { throw new InvalidOperationException("query failed"); }, remover);
+                Assert.AreEqual(0, removed);
+
+                App.ValidateStartupTask(expected, () => orphanXml, remover);
+                Assert.AreEqual(1, removed);
+
+                Assert.DoesNotThrow(() => App.ValidateStartupTask(expected, () => orphanXml, () => { throw new InvalidOperationException("delete failed"); }));
+                App.ValidateStartupTask(null, () => orphanXml, remover);
+                Assert.AreEqual(1, removed);
+            }
+
+            [Test]
+            public void App_TryCreateInstanceMutex_RecoversAbandonedMutexAndPreservesNormalAcquisition()
+            {
+                var abandonedName = "WinMemoryCleanerTest_" + Guid.NewGuid().ToString("N");
+                var worker = new Thread(() =>
+                {
+                    bool created;
+                    _abandonedMutexHandle = new Mutex(true, abandonedName, out created);
+
+                    if (!created)
+                    {
+                        throw new InvalidOperationException("Could not create abandoned mutex fixture.");
+                    }
+                });
+
+                worker.Start();
+                Assert.IsTrue(worker.Join(5000));
+
+                Mutex recovered = null;
+                bool abandoned;
+
+                try
+                {
+                    Assert.IsTrue(App.TryCreateInstanceMutex(abandonedName, out recovered, out abandoned));
+                    Assert.IsTrue(abandoned);
+                    Assert.IsNotNull(recovered);
+                    Assert.IsTrue(recovered.WaitOne(0));
+                    recovered.ReleaseMutex();
+                }
+                finally
+                {
+                    if (recovered != null)
+                    {
+                        recovered.Dispose();
+                    }
+
+                    if (_abandonedMutexHandle != null)
+                    {
+                        _abandonedMutexHandle.Dispose();
+                        _abandonedMutexHandle = null;
+                    }
+                }
+
+                var normalName = "WinMemoryCleanerTest_" + Guid.NewGuid().ToString("N");
+                Mutex primary = null;
+                Mutex secondary = null;
+
+                try
+                {
+                    Assert.IsTrue(App.TryCreateInstanceMutex(normalName, out primary, out abandoned));
+                    Assert.IsFalse(abandoned);
+                    Assert.IsFalse(App.TryCreateInstanceMutex(normalName, out secondary, out abandoned));
+                    Assert.IsNull(secondary);
+                    primary.ReleaseMutex();
+                }
+                finally
+                {
+                    if (primary != null)
+                    {
+                        primary.Dispose();
+                    }
+
+                    if (secondary != null)
+                    {
+                        secondary.Dispose();
+                    }
+                }
             }
 
             private sealed class TrackingProcess : Process

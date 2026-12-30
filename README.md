@@ -327,7 +327,7 @@ If you suspect the binary is corrupted, tampered, or the auto-update fails, foll
 **What happens when you reset to factory defaults:**
 
 - All your custom settings are reverted to the application's factory defaults (your language choice is preserved)
-- Any frozen or stuck app windows will be closed
+- Only running instances whose executable image path matches the `WinMemoryCleaner.exe` you invoked are terminated; unrelated processes with the same name are left untouched
 - Auto-update is turned off and must be re-enabled manually in the application settings
 - The app returns to its original state
 
@@ -353,6 +353,8 @@ If you suspect the binary is corrupted, tampered, or the auto-update fails, foll
 
 4. Press **Enter**.
 5. The app will reset and close. Open it normally to use it again.
+
+> **💡 NOTE:** On startup, WMC checks its logon scheduled task and removes it if its `<Command>` points to a different executable (for example after moving a portable copy). If Windows keeps a locked executable in use after a portable move or deletion, restart the system to complete the cleanup.
 
 ### 📋 View Application Logs
 
