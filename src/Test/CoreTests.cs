@@ -6,6 +6,7 @@ using NUnit.Framework;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Drawing;
 using System.Globalization;
 using System.IO;
@@ -1357,6 +1358,115 @@ namespace WinMemoryCleaner.Test
                 {
                     Updater.ResetState();
                     Helper.DeleteFile(temp);
+                }
+            }
+
+            [Test]
+            public void Helper_IsExecutablePathMatch_CanonicalizesAndRejectsInvalidPaths()
+            {
+                var executable = Assembly.GetExecutingAssembly().Location;
+
+                Assert.IsTrue(Helper.IsExecutablePathMatch(executable, executable.ToUpperInvariant()));
+                Assert.IsFalse(Helper.IsExecutablePathMatch(executable, @"C:\Other\App.exe"));
+                Assert.IsFalse(Helper.IsExecutablePathMatch(null, executable));
+                Assert.IsFalse(Helper.IsExecutablePathMatch(executable, null));
+                Assert.IsFalse(Helper.IsExecutablePathMatch("::invalid::", executable));
+            }
+
+            [Test]
+            public void Helper_CleanupOrphanedShortcutFiles_RemovesOnlyOrphanedNewLinks()
+            {
+                var directory = Path.Combine(Path.GetTempPath(), "wmc_shortcuts_" + Guid.NewGuid().ToString("N"));
+                var orphan = Path.Combine(directory, "Windows Memory Cleaner.lnk.new");
+                var keep = Path.Combine(directory, "Windows Memory Cleaner.lnk");
+
+                try
+                {
+                    Directory.CreateDirectory(directory);
+                    File.WriteAllText(orphan, "orphan");
+                    File.WriteAllText(keep, "valid");
+
+                    Helper.CleanupOrphanedShortcutFiles(directory);
+
+                    Assert.IsFalse(File.Exists(orphan));
+                    Assert.IsTrue(File.Exists(keep));
+                    Assert.DoesNotThrow(() => Helper.CleanupOrphanedShortcutFiles(null));
+                    Assert.DoesNotThrow(() => Helper.CleanupOrphanedShortcutFiles(Path.Combine(directory, "missing")));
+                }
+                finally
+                {
+                    if (Directory.Exists(directory))
+                    {
+                        Directory.Delete(directory, true);
+                    }
+                }
+            }
+
+            [Test]
+            public void App_TerminateMatchingInstances_KillsOnlyVerifiedPathsAndDisposesAllHandles()
+            {
+                var expectedPath = Assembly.GetExecutingAssembly().Location;
+                var matching = new TrackingProcess { ProcessId = 101, ImagePath = expectedPath };
+                var unmatched = new TrackingProcess { ProcessId = 102, ImagePath = @"C:\Unrelated\Other.exe" };
+                var current = new TrackingProcess { ProcessId = 100, ImagePath = expectedPath };
+                var inaccessible = new TrackingProcess { ProcessId = 103, ImagePath = expectedPath, ThrowOnRead = true };
+                var failingTermination = new TrackingProcess { ProcessId = 104, ImagePath = expectedPath, ThrowOnTerminate = true };
+                var processes = new Process[] { matching, unmatched, current, inaccessible, failingTermination };
+                var terminated = new List<int>();
+
+                App.TerminateMatchingInstances
+                (
+                    "WinMemoryCleaner",
+                    100,
+                    expectedPath,
+                    _ => processes,
+                    p => ((TrackingProcess)p).ProcessId,
+                    p =>
+                    {
+                        var tracked = (TrackingProcess)p;
+
+                        if (tracked.ThrowOnRead)
+                        {
+                            throw new Win32Exception(5);
+                        }
+
+                        return tracked.ImagePath;
+                    },
+                    p =>
+                    {
+                        var tracked = (TrackingProcess)p;
+                        terminated.Add(tracked.ProcessId);
+
+                        if (tracked.ThrowOnTerminate)
+                        {
+                            throw new InvalidOperationException("termination failed");
+                        }
+                    }
+                );
+
+                CollectionAssert.AreEqual(new[] { 101, 104 }, terminated);
+
+                foreach (var process in processes)
+                {
+                    Assert.IsTrue(((TrackingProcess)process).IsDisposed);
+                }
+
+                Assert.DoesNotThrow(() => App.TerminateMatchingInstances(null, 100, expectedPath));
+                Assert.DoesNotThrow(() => App.TerminateMatchingInstances("WinMemoryCleaner", 100, expectedPath, _ => { throw new InvalidOperationException("enumeration failed"); }));
+            }
+
+            private sealed class TrackingProcess : Process
+            {
+                public bool IsDisposed { get; private set; }
+                public string ImagePath { get; set; }
+                public int ProcessId { get; set; }
+                public bool ThrowOnRead { get; set; }
+                public bool ThrowOnTerminate { get; set; }
+
+                protected override void Dispose(bool disposing)
+                {
+                    IsDisposed = true;
+                    base.Dispose(disposing);
                 }
             }
         }

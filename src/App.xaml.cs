@@ -552,7 +552,10 @@ namespace WinMemoryCleaner
                             Updater.Update(commandLineArguments);
                         }
 
-                        NativeMethods.AllowSetForegroundWindow(Process.GetCurrentProcess().Id);
+                        using (var currentProcess = Process.GetCurrentProcess())
+                        {
+                            NativeMethods.AllowSetForegroundWindow(currentProcess.Id);
+                        }
 
                         // App startup shortcut
                         Helper.StartMenuShortcut(Settings.CreateStartMenuShortcut);
@@ -602,21 +605,9 @@ namespace WinMemoryCleaner
                         {
                             Logger.EnableConsoleOutput();
 
-                            // Kill all other running instances of the application to prevent conflicts and infinite loops
-                            var currentProcess = Process.GetCurrentProcess();
-                            var processes = Process.GetProcessesByName(currentProcess.ProcessName).Where(p => p.Id != currentProcess.Id);
-
-                            foreach (var process in processes)
+                            using (var currentProcess = Process.GetCurrentProcess())
                             {
-                                try
-                                {
-                                    process.Kill();
-                                    process.WaitForExit(5000); // Wait up to 5 seconds for process to exit
-                                }
-                                catch
-                                {
-                                    // ignorded
-                                }
+                                TerminateMatchingInstances(currentProcess.ProcessName, currentProcess.Id, Path);
                             }
 
                             Settings.Reset(keepLanguage: true); // Reset settings to defaults while preserving language preference
@@ -949,6 +940,72 @@ namespace WinMemoryCleaner
             }
             catch
             {
+            }
+        }
+
+        internal static void TerminateMatchingInstances(
+            string processName,
+            int currentProcessId,
+            string expectedPath,
+            Func<string, Process[]> processesProvider = null,
+            Func<Process, int> processIdReader = null,
+            Func<Process, string> imagePathReader = null,
+            Action<Process> processTerminator = null)
+        {
+            if (string.IsNullOrWhiteSpace(processName) || string.IsNullOrWhiteSpace(expectedPath))
+            {
+                return;
+            }
+
+            var provider = processesProvider ?? new Func<string, Process[]>(Process.GetProcessesByName);
+            var idReader = processIdReader ?? new Func<Process, int>(process => process.Id);
+            var reader = imagePathReader ?? new Func<Process, string>(process => process.MainModule.FileName);
+            var terminator = processTerminator ?? new Action<Process>(process =>
+            {
+                process.Kill();
+                process.WaitForExit(5000);
+            });
+
+            Process[] processes;
+
+            try
+            {
+                processes = provider(processName);
+            }
+            catch (Exception ex)
+            {
+                Logger.Debug("Failed to enumerate processes for reset: " + ex.GetMessage());
+                return;
+            }
+
+            foreach (var process in processes)
+            {
+                using (process)
+                {
+                    try
+                    {
+                        var processId = idReader(process);
+
+                        if (processId == currentProcessId)
+                        {
+                            continue;
+                        }
+
+                        var imagePath = reader(process);
+
+                        if (!Helper.IsExecutablePathMatch(imagePath, expectedPath))
+                        {
+                            Logger.Debug("Skipping reset termination of process " + processId.ToString(CultureInfo.InvariantCulture) + " with unmatched executable path.");
+                            continue;
+                        }
+
+                        terminator(process);
+                    }
+                    catch (Exception ex)
+                    {
+                        Logger.Debug("Failed to terminate process: " + ex.GetMessage());
+                    }
+                }
             }
         }
 

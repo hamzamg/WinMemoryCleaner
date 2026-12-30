@@ -41,6 +41,24 @@ namespace WinMemoryCleaner
             return false;
         }
 
+        /// <summary>Compares two executable paths after canonicalization.</summary>
+        public static bool IsExecutablePathMatch(string candidatePath, string expectedPath)
+        {
+            if (string.IsNullOrWhiteSpace(candidatePath) || string.IsNullOrWhiteSpace(expectedPath))
+            {
+                return false;
+            }
+
+            try
+            {
+                return string.Equals(Path.GetFullPath(candidatePath), Path.GetFullPath(expectedPath), StringComparison.OrdinalIgnoreCase);
+            }
+            catch (Exception)
+            {
+                return false;
+            }
+        }
+
         /// <summary>Converts the specified JSON string to an object of type T</summary>
         public static T Deserialize<T>(string obj)
         {
@@ -157,11 +175,14 @@ namespace WinMemoryCleaner
         {
             try
             {
-                var path = Process.GetCurrentProcess().MainModule.FileName;
-
-                if (!string.IsNullOrEmpty(path) && File.Exists(path))
+                using (var process = Process.GetCurrentProcess())
                 {
-                    return path;
+                    var path = process.MainModule.FileName;
+
+                    if (!string.IsNullOrEmpty(path) && File.Exists(path))
+                    {
+                        return path;
+                    }
                 }
             }
             catch
@@ -240,7 +261,10 @@ namespace WinMemoryCleaner
         {
             try
             {
-                var shortcutPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), Constants.App.Shortcut);
+                var programsDirectory = Environment.GetFolderPath(Environment.SpecialFolder.Programs);
+                var shortcutPath = Path.Combine(programsDirectory, Constants.App.Shortcut);
+
+                CleanupOrphanedShortcutFiles(programsDirectory);
 
                 if (create)
                 {
@@ -272,6 +296,28 @@ namespace WinMemoryCleaner
             catch (Exception e)
             {
                 Logger.Debug("Failed to " + (create ? "create" : "delete") + " Start Menu shortcut: " + e.GetMessage());
+            }
+        }
+
+        internal static void CleanupOrphanedShortcutFiles(string directory)
+        {
+            if (string.IsNullOrWhiteSpace(directory) || !Directory.Exists(directory))
+            {
+                return;
+            }
+
+            try
+            {
+                var pattern = Path.GetFileNameWithoutExtension(Constants.App.Shortcut) + "*.new";
+
+                foreach (var file in Directory.GetFiles(directory, pattern))
+                {
+                    DeleteFile(file);
+                }
+            }
+            catch (Exception e)
+            {
+                Logger.Debug("Failed to clean up orphaned Start Menu shortcut files: " + e.GetMessage());
             }
         }
 
