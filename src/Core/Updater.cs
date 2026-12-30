@@ -3,13 +3,18 @@
 // Source: https://github.com/IgorMundstein/WinMemoryCleaner
 
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Net;
 using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Text.RegularExpressions;
+using System.Threading;
 
 namespace WinMemoryCleaner
 {
@@ -17,6 +22,7 @@ namespace WinMemoryCleaner
     {
         private const long MinDownloadedFileSizeBytes = 10240;
         private const long MaxDownloadedFileSizeBytes = 52428800;
+        private static readonly Guid WinTrustActionGenericVerifyV2 = new Guid("00AAC56B-CD44-11D0-8CC2-00C04FC295EE");
 
         private static readonly object _syncLock = new object();
         private static readonly System.OperatingSystem _operatingSystem = Environment.OSVersion;
@@ -83,89 +89,97 @@ namespace WinMemoryCleaner
             return currentVersion != null && newestVersion != null && newestVersion > currentVersion;
         }
 
-        internal static string BuildUpdateArguments(string exe, string temp, string path, Version newestVersion, string[] args)
+        internal static string[] GetAllowedUpdateArguments(Version newestVersion, string[] args)
+        {
+            if (newestVersion == null)
+            {
+                throw new ArgumentNullException("newestVersion");
+            }
+
+            var allowlist = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            {
+                Constants.App.CommandLineArgument.Install,
+                Constants.App.CommandLineArgument.Reset,
+                Constants.App.CommandLineArgument.Service,
+                Constants.App.CommandLineArgument.Uninstall,
+                newestVersion.ToString()
+            };
+
+            foreach (var name in Enum.GetNames(typeof(Enums.Memory.Areas)))
+            {
+                if (!string.Equals(name, Enums.Memory.Areas.None.ToString(), StringComparison.OrdinalIgnoreCase))
+                {
+                    allowlist.Add(name);
+                }
+            }
+
+            var allowed = new List<string> { "/" + newestVersion.ToString() };
+
+            if (args != null)
+            {
+                var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { newestVersion.ToString() };
+
+                foreach (var rawArg in args)
+                {
+                    if (string.IsNullOrWhiteSpace(rawArg))
+                    {
+                        continue;
+                    }
+
+                    var candidate = rawArg.Trim().Trim('"').Replace("-", "/").Replace("/", string.Empty).Trim();
+
+                    if (allowlist.Contains(candidate) && seen.Add(candidate))
+                    {
+                        allowed.Add("/" + candidate);
+                    }
+                }
+            }
+
+            return allowed.ToArray();
+        }
+
+        internal static string BuildUpdateArguments(Version newestVersion, string[] args)
+        {
+            return string.Join(" ", GetAllowedUpdateArguments(newestVersion, args));
+        }
+
+        internal static string GetUniqueUpdateTempPath(string exe, string tempDirectory = null)
         {
             if (string.IsNullOrWhiteSpace(exe))
             {
                 throw new ArgumentException("Executable name cannot be null or empty.", "exe");
             }
 
-            if (string.IsNullOrWhiteSpace(temp))
+            var fileName = Path.GetFileName(exe);
+
+            if (string.IsNullOrWhiteSpace(fileName))
             {
-                throw new ArgumentException("Temporary file path cannot be null or empty.", "temp");
+                throw new ArgumentException("Executable filename is invalid.", "exe");
             }
 
-            if (string.IsNullOrWhiteSpace(path))
+            var directory = string.IsNullOrWhiteSpace(tempDirectory) ? Path.GetTempPath() : tempDirectory;
+            var name = Path.GetFileNameWithoutExtension(fileName);
+            var extension = Path.GetExtension(fileName);
+
+            for (var i = 0; i < 16; i++)
             {
-                throw new ArgumentException("Target executable path cannot be null or empty.", "path");
-            }
+                var candidate = Path.Combine(directory, name + "_" + Guid.NewGuid().ToString("N") + extension);
 
-            if (newestVersion == null)
-            {
-                throw new ArgumentNullException("newestVersion");
-            }
-
-            var safeExe = exe.Replace("\"", string.Empty).Trim();
-            var safeTemp = temp.Replace("\"", string.Empty).Trim();
-            var safePath = path.Replace("\"", string.Empty).Trim();
-            var extraArgs = string.Empty;
-
-            if (args != null && args.Length > 0)
-            {
-                var sanitized = new string[args.Length];
-                var count = 0;
-
-                for (var i = 0; i < args.Length; i++)
+                if (!File.Exists(candidate))
                 {
-                    if (string.IsNullOrWhiteSpace(args[i]))
-                    {
-                        continue;
-                    }
-
-                    var arg = args[i].Replace("\"", string.Empty).Trim();
-
-                    if (string.IsNullOrEmpty(arg))
-                    {
-                        continue;
-                    }
-
-                    // Drop stale version notification arguments from previous update restarts
-                    Version parsedArgVersion;
-                    if (Version.TryParse(arg.TrimStart('/', '-'), out parsedArgVersion))
-                    {
-                        continue;
-                    }
-
-                    if (arg.IndexOfAny(new[] { ' ', '\t', '&', '|', '>', '<', '^', '(', ')' }) >= 0)
-                    {
-                        arg = "\"" + arg + "\"";
-                    }
-
-                    sanitized[count++] = arg;
-                }
-
-                if (count > 0)
-                {
-                    extraArgs = " " + string.Join(" ", sanitized, 0, count);
+                    return candidate;
                 }
             }
 
-            return string.Format
-            (
-                CultureInfo.InvariantCulture,
-                "/c (taskkill /f /im \"{0}\" >nul 2>&1 || ping 127.0.0.1 -n 2 >nul) && " +
-                "(timeout /t 2 /nobreak >nul 2>&1 || ping 127.0.0.1 -n 3 >nul) && " +
-                "(move /y \"{1}\" \"{2}\" >nul 2>&1 || ((timeout /t 2 /nobreak >nul 2>&1 || ping 127.0.0.1 -n 3 >nul) && move /y \"{1}\" \"{2}\" >nul 2>&1)) && " +
-                "(start \"\" \"{2}\" /{3}{4})",
-                safeExe,
-                safeTemp,
-                safePath,
-                newestVersion,
-                extraArgs
-            );
+            throw new IOException("Could not allocate a unique update temporary path.");
         }
 
-        internal static void ValidateDownloadedAssembly(string filePath, Version expectedVersion, Func<string, Version> assemblyVersionReader = null)
+        internal static void ValidateDownloadedAssembly(
+            string filePath,
+            Version expectedVersion,
+            Func<string, Version> assemblyVersionReader = null,
+            Func<string, bool> trustVerifier = null,
+            Func<string, X509Certificate2> signerCertificateReader = null)
         {
             if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
             {
@@ -176,6 +190,8 @@ namespace WinMemoryCleaner
             {
                 throw new ArgumentNullException("expectedVersion");
             }
+
+            VerifyDownloadedAssemblySignature(filePath, trustVerifier, signerCertificateReader);
 
             // Verify file size is reasonable (> 10KB, < 50MB)
             var fileInfo = new FileInfo(filePath);
@@ -196,7 +212,129 @@ namespace WinMemoryCleaner
             }
         }
 
-        internal static bool ProcessFileDownload(object userState, Exception error, bool cancelled, Action shutdownAction = null, Func<string, Version> assemblyVersionReader = null)
+        internal static void VerifyDownloadedAssemblySignature(
+            string filePath,
+            Func<string, bool> trustVerifier = null,
+            Func<string, X509Certificate2> signerCertificateReader = null)
+        {
+            if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
+            {
+                throw new FileNotFoundException("Downloaded file does not exist.", filePath);
+            }
+
+            var isTrusted = trustVerifier != null
+                ? trustVerifier(filePath)
+                : VerifyWinTrustSignature(filePath);
+
+            if (!isTrusted)
+            {
+                throw new InvalidDataException("Downloaded assembly does not have a valid trusted Authenticode signature.");
+            }
+
+            X509Certificate2 certificate;
+
+            try
+            {
+                certificate = signerCertificateReader != null
+                    ? signerCertificateReader(filePath)
+                    : new X509Certificate2(filePath);
+            }
+            catch (CryptographicException ex)
+            {
+                throw new InvalidDataException("Downloaded assembly signer certificate could not be read.", ex);
+            }
+
+            try
+            {
+                if (certificate == null || !string.Equals(certificate.Subject, Constants.App.SignerSubject, StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new InvalidDataException("Downloaded assembly signature is not from the official SignPath Foundation signer.");
+                }
+
+                var hasCodeSigningEku = false;
+
+                foreach (X509Extension extension in certificate.Extensions)
+                {
+                    var enhancedKeyUsage = extension as X509EnhancedKeyUsageExtension;
+
+                    if (enhancedKeyUsage == null)
+                    {
+                        continue;
+                    }
+
+                    foreach (var eku in enhancedKeyUsage.EnhancedKeyUsages)
+                    {
+                        if (string.Equals(eku.Value, Constants.App.CodeSigningEku, StringComparison.Ordinal))
+                        {
+                            hasCodeSigningEku = true;
+                            break;
+                        }
+                    }
+                }
+
+                if (!hasCodeSigningEku)
+                {
+                    throw new InvalidDataException("Downloaded assembly signer certificate lacks the Code Signing EKU.");
+                }
+            }
+            finally
+            {
+                if (certificate != null)
+                {
+                    certificate.Reset();
+                }
+            }
+        }
+
+        private static bool VerifyWinTrustSignature(string filePath)
+        {
+            var actionId = WinTrustActionGenericVerifyV2;
+            var fileInfo = new NativeMethods.WinTrustFileInfo
+            {
+                cbStruct = (uint)Marshal.SizeOf(typeof(NativeMethods.WinTrustFileInfo)),
+                pcwszFilePath = filePath
+            };
+
+            var fileInfoPtr = Marshal.AllocHGlobal(Marshal.SizeOf(typeof(NativeMethods.WinTrustFileInfo)));
+            var data = new NativeMethods.WinTrustData
+            {
+                cbStruct = (uint)Marshal.SizeOf(typeof(NativeMethods.WinTrustData)),
+                dwUIChoice = 2,
+                fdwRevocationChecks = 1,
+                dwUnionChoice = 1,
+                dwStateAction = 1
+            };
+
+            try
+            {
+                Marshal.StructureToPtr(fileInfo, fileInfoPtr, false);
+                data.pFile = fileInfoPtr;
+
+                return NativeMethods.WinVerifyTrust(IntPtr.Zero, ref actionId, ref data) == 0;
+            }
+            finally
+            {
+                data.dwStateAction = 2;
+                var closeResult = NativeMethods.WinVerifyTrust(IntPtr.Zero, ref actionId, ref data);
+
+                if (closeResult != 0)
+                {
+                    Logger.Debug("WinVerifyTrust cleanup returned " + closeResult.ToString(CultureInfo.InvariantCulture));
+                }
+
+                Marshal.FreeHGlobal(fileInfoPtr);
+            }
+        }
+
+        internal static bool ProcessFileDownload(
+            object userState,
+            Exception error,
+            bool cancelled,
+            Action shutdownAction = null,
+            Func<string, Version> assemblyVersionReader = null,
+            Func<string, bool> trustVerifier = null,
+            Func<string, X509Certificate2> signerCertificateReader = null,
+            Func<string, string, bool> replaceFile = null)
         {
             string temp = null;
 
@@ -231,24 +369,71 @@ namespace WinMemoryCleaner
                 }
 
                 var path = updateInfo.Item2;
-                var exe = updateInfo.Item3;
                 var newestVersion = updateInfo.Item4;
                 var args = updateInfo.Item5;
 
-                ValidateDownloadedAssembly(temp, newestVersion, assemblyVersionReader);
+                ValidateDownloadedAssembly(temp, newestVersion, assemblyVersionReader, trustVerifier, signerCertificateReader);
 
-                var arguments = BuildUpdateArguments(exe, temp, path, newestVersion, args);
+                return PrepareUpdateTransition(temp, path, newestVersion, args, shutdownAction, replaceFile);
+            }
+            catch (Exception ex)
+            {
+                Logger.Error(ex);
+
+                if (temp != null)
+                {
+                    Helper.DeleteFile(temp);
+                }
+
+                Reset();
+                return false;
+            }
+        }
+
+        internal static bool PrepareUpdateTransition(
+            string tempPath,
+            string targetPath,
+            Version newestVersion,
+            string[] args,
+            Action shutdownAction = null,
+            Func<string, string, bool> replaceFile = null)
+        {
+            try
+            {
+                if (string.IsNullOrWhiteSpace(tempPath) || !File.Exists(tempPath))
+                {
+                    throw new FileNotFoundException("Downloaded update file does not exist.", tempPath);
+                }
+
+                if (string.IsNullOrWhiteSpace(targetPath) || !Path.IsPathRooted(targetPath))
+                {
+                    throw new ArgumentException("Target executable path must be rooted.", "targetPath");
+                }
+
+                if (newestVersion == null)
+                {
+                    throw new ArgumentNullException("newestVersion");
+                }
+
+                var replaced = replaceFile != null
+                    ? replaceFile(tempPath, targetPath)
+                    : ReplaceExecutable(tempPath, targetPath);
+
+                if (!replaced)
+                {
+                    throw new IOException("Could not replace the target executable after bounded retries.");
+                }
 
                 Process = new ProcessStartInfo
                 {
-                    Arguments = arguments,
-                    CreateNoWindow = true,
-                    FileName = "cmd",
+                    Arguments = BuildUpdateArguments(newestVersion, args),
+                    CreateNoWindow = false,
+                    FileName = targetPath,
                     RedirectStandardError = false,
                     RedirectStandardInput = false,
                     RedirectStandardOutput = false,
                     UseShellExecute = false,
-                    WindowStyle = ProcessWindowStyle.Hidden
+                    WindowStyle = ProcessWindowStyle.Normal
                 };
 
                 if (shutdownAction != null)
@@ -266,14 +451,57 @@ namespace WinMemoryCleaner
             {
                 Logger.Error(ex);
 
-                if (temp != null)
+                if (!string.IsNullOrWhiteSpace(tempPath))
                 {
-                    Helper.DeleteFile(temp);
+                    Helper.DeleteFile(tempPath);
                 }
 
                 Reset();
                 return false;
             }
+        }
+
+        internal static bool ReplaceExecutable(string tempPath, string targetPath)
+        {
+            var backupPath = targetPath + ".old." + Guid.NewGuid().ToString("N");
+
+            for (var attempt = 0; attempt < 5; attempt++)
+            {
+                try
+                {
+                    if (File.Exists(backupPath))
+                    {
+                        Helper.DeleteFile(backupPath);
+                    }
+
+                    File.Move(targetPath, backupPath);
+
+                    try
+                    {
+                        File.Copy(tempPath, targetPath, false);
+                        Helper.DeleteFile(backupPath);
+                        Helper.DeleteFile(tempPath);
+                        return true;
+                    }
+                    catch
+                    {
+                        if (File.Exists(backupPath) && !File.Exists(targetPath))
+                        {
+                            File.Move(backupPath, targetPath);
+                        }
+
+                        throw;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Logger.Debug("Updating executable attempt " + (attempt + 1).ToString(CultureInfo.InvariantCulture) + " failed: " + ex.GetMessage());
+                    Thread.Sleep(400);
+                }
+            }
+
+            Helper.DeleteFile(backupPath);
+            return false;
         }
 
         internal static bool ProcessVersionCheck(string assemblyInfo, Exception error, bool cancelled, Version currentVersion, string currentAppPath, string[] args, Action<Uri, string, object> startDownload)
@@ -316,10 +544,7 @@ namespace WinMemoryCleaner
                     throw new InvalidOperationException("Current executable filename is invalid.");
                 }
 
-                var temp = Path.Combine(Path.GetTempPath(), exe);
-
-                Helper.DeleteFile(temp);
-
+                var temp = GetUniqueUpdateTempPath(exe);
                 var updateInfo = Tuple.Create(temp, currentAppPath, exe, newestVersion, args);
 
                 if (startDownload == null)

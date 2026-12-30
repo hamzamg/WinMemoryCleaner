@@ -109,5 +109,37 @@ namespace WinMemoryCleaner
         [DllImport("user32.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
         internal static extern bool UnregisterHotKey(IntPtr hWnd, int id);
+
+        [SuppressUnmanagedCodeSecurity]
+        [DllImport("wintrust.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+        internal static extern int WinVerifyTrust(IntPtr hWnd, ref Guid pgActionId, ref WinTrustData pWvtData);
+
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        internal struct WinTrustFileInfo
+        {
+            internal uint cbStruct;
+            [MarshalAs(UnmanagedType.LPWStr)]
+            internal string pcwszFilePath;
+            internal IntPtr hFile;
+            internal IntPtr pgKnownSubject;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        internal struct WinTrustData
+        {
+            internal uint cbStruct;
+            internal IntPtr pPolicyCallbackData;
+            internal IntPtr pSIPCallbackData;
+            internal uint dwUIChoice;
+            internal uint fdwRevocationChecks;
+            internal uint dwUnionChoice;
+            internal IntPtr pFile;
+            internal uint dwStateAction;
+            internal IntPtr hWVTStateData;
+            [MarshalAs(UnmanagedType.LPWStr)]
+            internal string pwszURLReference;
+            internal uint dwProvFlags;
+            internal uint dwUIContext;
+        }
     }
 }

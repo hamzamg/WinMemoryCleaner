@@ -6,12 +6,15 @@ using NUnit.Framework;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Drawing;
 using System.Globalization;
 using System.IO;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Runtime.Serialization;
+using System.Security.Cryptography.X509Certificates;
+using System.Threading;
 
 namespace WinMemoryCleaner.Test
 {
@@ -829,6 +832,53 @@ namespace WinMemoryCleaner.Test
 
         public sealed class HelperTests
         {
+            private static Mutex _abandonedMutexHandle;
+
+            private const string TrustedSignerCertificateBase64 =
+                "MIIDfTCCAmWgAwIBAgIUXCP7O0pTTE1lX/q45MOMJwTG/qcwDQYJKoZIhvcNAQELBQAwbDELMAkGA1UEBhMCVVMxETAP" +
+                "BgNVBAgMCERlbGF3YXJlMQ4wDAYDVQQHDAVMZXdlczEcMBoGA1UECgwTU2lnblBhdGggRm91bmRhdGlvbjEcMBoGA1UE" +
+                "AwwTU2lnblBhdGggRm91bmRhdGlvbjAeFw0yNjEyMjkyMDIxMzhaFw0yODEyMjgyMDIxMzhaMGwxCzAJBgNVBAYTAlVT" +
+                "MREwDwYDVQQIDAhEZWxhd2FyZTEOMAwGA1UEBwwFTGV3ZXMxHDAaBgNVBAoME1NpZ25QYXRoIEZvdW5kYXRpb24xHDAa" +
+                "BgNVBAMME1NpZ25QYXRoIEZvdW5kYXRpb24wggEiMA0GCSqGSIb3DQEBAQUAA4IBDwAwggEKAoIBAQCIoljfkvWNuk5m" +
+                "30ucCcz1m4ze4jypjipGkEIxisy++BywnuW0L6mpOEZN7OGHQLMS76j/COqNqHnD48uvNHO3bdgW6sTBpEFyKTjdxXd" +
+                "IFcB7ktfQf3spn9fyUfF/YotxrZ7ROmLreXKtuaPYI7FTxDpoBvaqK5n/EzvXeKZGkarOUlfIkI0DwjUa/IK5XCMV6i" +
+                "KtmQW1xgYDe/9G7tkOKIgqNGkufb/cw49TJP+EwED6TmxLenJd99UKVG+se4REDHwsTgfZA77xfKFUb07TdRH6modxWL" +
+                "Io+HkaxPZ3lc+wUdCBVhBSnOxFr1EdZrwqm2EdcwCLjpP6GLQscszlAgMBAAGjFzAVMBMGA1UdJQQMMAoGCCsGAQUFBw" +
+                "MDMA0GCSqGSIb3DQEBCwUAA4IBAQBrEUDKiUGBbBUE/2qCZPC3tGTpis2Wwt8Pt+NvH8TYp8z2hmgS8Yjc0wQY/ARfPP" +
+                "4ZekADNhEl1ThJiliia9i+74LpZgSO7G41kAxe950kYK9A2iH4gdImC1A/CRR89N4Au16/VbJ/ElM/edHkKsvStE134j" +
+                "/0chs5OA8QyQ/SsBnjvZig0ecV70zke4EdjGsyE71dzhM9fJJYPeYHjnJBwK/QiC1Tis87iBkmJ0nF532et3gQ/+HuqS" +
+                "Q9Dek+28JR5KfWpe9gOMFMW6SVR2HwuzCAFdSfm0raerooF1KCNLnoZO/WeG7s6fZN96KVhNgOkCw00i83rUe5omnk8P" +
+                "Xd";
+
+            private const string WrongSignerCertificateBase64 =
+                "MIIDHTCCAgWgAwIBAgIUZ2DZxnAW0GIOeA/MevMH/zXHlwMwDQYJKoZIhvcNAQELBQAwPDELMAkGA1UEBhMCVVMxEjAQ" +
+                "BgNVBAoMCVVudHJ1c3RlZDEZMBcGA1UEAwwQVW50cnVzdGVkIFNpZ25lcjAeFw0yNjEyMjkyMDIxNDVaFw0yODEyMjgy" +
+                "MDIxNDVaMDwxCzAJBgNVBAYTAlVTMRIwEAYDVQQKDAlVbnRydXN0ZWQxGTAXBgNVBAMMEFVudHJ1c3RlZCBTaWduZXIw" +
+                "ggEiMA0GCSqGSIb3DQEBAQUAA4IBDwAwggEKAoIBAQCkWLreKEb7ELS3O+2iBi/i67I3KhsDxg1gqB3sRqMpMSBQLK+Q" +
+                "KxTo7qC1XqINXmiSZcx7NHkmB69f3XENvoyGgLsf8sXK8NVTHvxzCPMImmpkVA/b1Kz5Ct0j0nyCdgKFaAva54WPXrM" +
+                "7xiChqs1P2MmdphcP/Ya3RV1DSNjM5s8p+NOIomyAfTUfA4k76CfQWwxsZFScFhJdz0ISC3+Rqf8y4SDa4jUA1x9Lm00" +
+                "/t0q4j1JiYxIs4ddtJSHPtE9cyB6EIuNkfuBs4VWzLZLUaCX0aipFaqdeR4b/OQZb9KMesZWFiGrqW88TxRyjJqnQUkY" +
+                "5ePZyPwjGl/AJRhQpAgMBAAGjFzAVMBMGA1UdJQQMMAoGCCsGAQUFBwMDMA0GCSqGSIb3DQEBCwUAA4IBAQB4mxCCjLp5" +
+                "qdJXoKk34zibTIaD0bgQmsVjyIchyFw0KSDiIzDScEzKgAmJQI8kS/qiemfZPFe2Kg6yXuRpjM83lIDo23TLMJ+SH01m" +
+                "bnCnZZvqoRBmwuPkz04GSspVyxpvyYF1VNLwKPeqGtuZxdUc698KxjmfOsS4+W60bNKokN4p8hcS8Sx3nHVu9Xt7C57a" +
+                "WBYIweW46P8ymcq0CsJdaOvLGL5+xKhG6/P+rMJ4jm8IdkrV+SbcNIVLSPoKNQuDtKT94QIaljJOtCOWBxZnFA7T9k+oL" +
+                "g7WR4MrcKxtVY5BSaDpl8rnXNxWKjBsA/n8yChUys+3zZtZy3dNjAbB";
+
+            private const string NoEkuSignerCertificateBase64 =
+                "MIIDczCCAlugAwIBAgIUC6eI7l3irdsEV5JBNJa8qVtjDW0wDQYJKoZIhvcNAQELBQAwbDELMAkGA1UEBhMCVVMxETAP" +
+                "BgNVBAgMCERlbGF3YXJlMQ4wDAYDVQQHDAVMZXdlczEcMBoGA1UECgwTU2lnblBhdGggRm91bmRhdGlvbjEcMBoGA1UE" +
+                "AwwTU2lnblBhdGggRm91bmRhdGlvbjAeFw0yNjEyMjkyMDIxNDZaFw0yODEyMjgyMDIxNDZaMGwxCzAJBgNVBAYTAlVT" +
+                "MREwDwYDVQQIDAhEZWxhd2FyZTEOMAwGA1UEBwwFTGV3ZXMxHDAaBgNVBAoME1NpZ25QYXRoIEZvdW5kYXRpb24xHDAa" +
+                "BgNVBAMME1NpZ25QYXRoIEZvdW5kYXRpb24wggEiMA0GCSqGSIb3DQEBAQUAA4IBDwAwggEKAoIBAQDHp5qREJiNo+yp" +
+                "uddY73GCi/OPj/r1K3mdo2i+Sj1ukVMXtJizatBVbrzX0aUbUIkJInIeamooU1i2ZoWblwtoRZ3XdZIV8DL8Dz7awsby2" +
+                "QJI6VGL3PGuVLJabYQgU53ndzwNRHy5psSpjtEwh5hxquo9abBG0AF8oWs9NzddXnl61mUDRQ2uHnp1QugNKR6/pHPv" +
+                "Mfx3o8Ujv34E0iyDxFy99biG69Ttxh9pxsSo52OvritguI33MTDrdPkd32DmMoIoGafS0dl6b1HC/wS7EvIWnUkBYYGY" +
+                "TYxns5qbLJtQ9h6i++/B4q0hVqFBPt1cfSn/qxzdrNyZBzs82okDAgMBAAGjDTALMAkGA1UdEwQCMAAwDQYJKoZIhvcN" +
+                "AQELBQADggEBAKmTnS3F7hNDmoWHCgCQzmxKa8MGsnZ9zJ4klG+vo3EUrf8Euu/hk+qwWVN3hdTdQrv1nGNlgFZ0HKR6" +
+                "/ugyo/jDI2Fk8k86ykR5vcFG/GQa8ETBGOptEYdFEFWzt/rQLklQ9FvW9KD51FafSGaNpBX0GislnvSaFj1R+E20bM/" +
+                "GDn7WgrfmyH8HntiyGnfCX3wA4Rva/8QDaj56vogFj9owLOrAd7D3ZQWpNfN/RRYHDBLA+v5goe/4B0FJtMeX9Gawiq6+" +
+                "kmLwObiztUi1XuaBmo+7aHeB7iO3MosiHkn/zgq7M7E4tLEehF6eqXwVHrrKvtAkQjEoFt+d3Mdqjxg=";
+
             private string _tempFilePath;
 
             [SetUp]
@@ -899,15 +949,16 @@ namespace WinMemoryCleaner.Test
             }
 
             [Test]
-            public void BuildUpdateArguments_QuotesPathsAndSanitizesArgs()
+            public void BuildUpdateArguments_AllowsOnlyKnownFlagsAndRejectsShellMetacharacters()
             {
                 var version = new Version(3, 0, 9, 0);
-                var noArgs = Updater.BuildUpdateArguments("WinMemoryCleaner.exe", @"C:\Temp\WinMemoryCleaner.exe", @"C:\Program Files (x86)\WinMemoryCleaner\WinMemoryCleaner.exe", version, null);
-                var withArgs = Updater.BuildUpdateArguments("WinMemoryCleaner.exe", @"C:\Temp\WinMemoryCleaner.exe", @"C:\Program Files (x86)\WinMemoryCleaner\WinMemoryCleaner.exe", version, new[] { "/CompactMode", "arg with spaces", "a&b", "  " });
+                var noArgs = Updater.BuildUpdateArguments(version, null);
+                var withArgs = Updater.BuildUpdateArguments(version, new[] { "/3.0.8.0", "-WorkingSet", "/CompactMode", "arg with spaces", "a&b", "/Reset", "/WorkingSet", "  " });
 
-                Assert.IsTrue(noArgs.Contains(@"move /y ""C:\Temp\WinMemoryCleaner.exe"" ""C:\Program Files (x86)\WinMemoryCleaner\WinMemoryCleaner.exe"""));
-                Assert.IsTrue(noArgs.EndsWith(@" /3.0.9.0)", StringComparison.Ordinal));
-                Assert.IsTrue(withArgs.EndsWith(@" /3.0.9.0 /CompactMode ""arg with spaces"" ""a&b"")", StringComparison.Ordinal));
+                Assert.AreEqual("/3.0.9.0", noArgs);
+                Assert.AreEqual("/3.0.9.0 /WorkingSet /Reset", withArgs);
+                Assert.IsFalse(withArgs.Contains("&"));
+                Assert.IsFalse(withArgs.Contains("cmd"));
             }
 
             [Test]
@@ -1131,20 +1182,16 @@ namespace WinMemoryCleaner.Test
                 Assert.IsFalse(Updater.ShouldUpdate(null, new Version(3, 0, 9, 0)));
                 Assert.IsFalse(Updater.ShouldUpdate(new Version(3, 0, 9, 0), null));
 
-                Assert.Throws<ArgumentException>(() => Updater.BuildUpdateArguments("", @"C:\t.exe", @"C:\p.exe", new Version(3, 0, 9, 0), null));
-                Assert.Throws<ArgumentException>(() => Updater.BuildUpdateArguments("a.exe", "", @"C:\p.exe", new Version(3, 0, 9, 0), null));
-                Assert.Throws<ArgumentException>(() => Updater.BuildUpdateArguments("a.exe", @"C:\t.exe", "", new Version(3, 0, 9, 0), null));
-                Assert.Throws<ArgumentNullException>(() => Updater.BuildUpdateArguments("a.exe", @"C:\t.exe", @"C:\p.exe", null, null));
+                Assert.Throws<ArgumentNullException>(() => Updater.BuildUpdateArguments(null, null));
+                Assert.Throws<ArgumentException>(() => Updater.GetUniqueUpdateTempPath(""));
+                Assert.IsTrue(Updater.GetUniqueUpdateTempPath("a.exe", string.Empty).StartsWith(Path.GetTempPath(), StringComparison.OrdinalIgnoreCase));
 
-                var cleanedArgs = Updater.BuildUpdateArguments(
-                    "WinMemoryCleaner.exe",
-                    @"C:\Temp\WinMemoryCleaner.exe",
-                    @"C:\App\WinMemoryCleaner.exe",
-                    new Version(3, 0, 9, 0),
-                    new[] { "/3.0.8.0", "-3.0.7.0", "\"\"", "/WorkingSet", "a|b" });
-                Assert.IsFalse(cleanedArgs.Contains("3.0.8.0"));
-                Assert.IsFalse(cleanedArgs.Contains("3.0.7.0"));
-                Assert.IsTrue(cleanedArgs.EndsWith(@" /3.0.9.0 /WorkingSet ""a|b"")", StringComparison.Ordinal));
+                var path1 = Updater.GetUniqueUpdateTempPath("WinMemoryCleaner.exe");
+                var path2 = Updater.GetUniqueUpdateTempPath("WinMemoryCleaner.exe");
+
+                Assert.AreNotEqual(path1, path2);
+                Assert.IsTrue(Path.GetFileName(path1).StartsWith("WinMemoryCleaner_", StringComparison.Ordinal));
+                Assert.IsTrue(path1.EndsWith(".exe", StringComparison.OrdinalIgnoreCase));
             }
 
             [Test]
@@ -1186,7 +1233,8 @@ namespace WinMemoryCleaner.Test
 
                     Assert.IsTrue(started);
                     Assert.AreEqual(Constants.App.Repository.LatestExeUri, capturedUri);
-                    Assert.IsTrue(capturedTemp.EndsWith("WinMemoryCleaner.exe", StringComparison.OrdinalIgnoreCase));
+                    Assert.IsTrue(Path.GetFileName(capturedTemp).StartsWith("WinMemoryCleaner_", StringComparison.Ordinal));
+                    Assert.IsTrue(capturedTemp.EndsWith(".exe", StringComparison.OrdinalIgnoreCase));
                     Assert.IsNotNull(capturedState);
 
                     Assert.Throws<FileNotFoundException>(() => Updater.ValidateDownloadedAssembly(tempExe, new Version(3, 0, 9, 0)));
@@ -1197,21 +1245,392 @@ namespace WinMemoryCleaner.Test
                     Assert.Throws<ArgumentNullException>(() => Updater.ValidateDownloadedAssembly(tempExe, null));
                     Assert.Throws<InvalidDataException>(() => Updater.ValidateDownloadedAssembly(tempExe, actualVersion, _ => null));
 
+                    var trustedCertificate = new X509Certificate2(Convert.FromBase64String(TrustedSignerCertificateBase64));
                     var shutdownCalled = false;
                     var successState = Tuple.Create(tempExe, @"C:\App\WinMemoryCleaner.exe", "WinMemoryCleaner.exe", actualVersion, new[] { "/WorkingSet" });
-                    var downloaded = Updater.ProcessFileDownload(successState, null, false, () => shutdownCalled = true);
+                    var downloaded = Updater.ProcessFileDownload(successState, null, false, () => shutdownCalled = true, null, _ => true, _ => trustedCertificate, (t, p) => true);
 
                     Assert.IsTrue(downloaded);
                     Assert.IsTrue(shutdownCalled);
                     Assert.IsNotNull(Updater.Process);
-                    Assert.AreEqual("cmd", Updater.Process.FileName);
-                    Assert.IsTrue(Updater.Process.CreateNoWindow);
+                    Assert.AreEqual(@"C:\App\WinMemoryCleaner.exe", Updater.Process.FileName);
+                    Assert.IsTrue(Updater.Process.Arguments.StartsWith("/" + actualVersion, StringComparison.Ordinal));
                     Assert.IsFalse(Updater.Process.UseShellExecute);
                 }
                 finally
                 {
                     Updater.ResetState();
                     Helper.DeleteFile(tempExe);
+                }
+            }
+
+            [Test]
+            public void Updater_VerifyDownloadedAssemblySignature_RequiresTrustedSignPathCodeSigningCertificate()
+            {
+                Assert.Throws<FileNotFoundException>(() => Updater.VerifyDownloadedAssemblySignature(_tempFilePath));
+
+                File.WriteAllText(_tempFilePath, "not a signed PE");
+
+                var trusted = new X509Certificate2(Convert.FromBase64String(TrustedSignerCertificateBase64));
+                var wrongSigner = new X509Certificate2(Convert.FromBase64String(WrongSignerCertificateBase64));
+                var noCodeSigningEku = new X509Certificate2(Convert.FromBase64String(NoEkuSignerCertificateBase64));
+
+                Assert.DoesNotThrow(() => Updater.VerifyDownloadedAssemblySignature(_tempFilePath, _ => true, _ => trusted));
+                Assert.Throws<InvalidDataException>(() => Updater.VerifyDownloadedAssemblySignature(_tempFilePath, _ => false, _ => trusted));
+                Assert.Throws<InvalidDataException>(() => Updater.VerifyDownloadedAssemblySignature(_tempFilePath, _ => true, _ => wrongSigner));
+                Assert.Throws<InvalidDataException>(() => Updater.VerifyDownloadedAssemblySignature(_tempFilePath, _ => true, _ => noCodeSigningEku));
+                Assert.Throws<InvalidDataException>(() => Updater.VerifyDownloadedAssemblySignature(_tempFilePath, _ => true, _ => null));
+                Assert.Throws<InvalidDataException>(() => Updater.VerifyDownloadedAssemblySignature(typeof(Updater).Assembly.Location));
+            }
+
+            [Test]
+            public void Updater_ProcessFileDownload_BlocksUnsignedAndWrongSignerUpdatesAndDeletesTempFile()
+            {
+                var tempExe = Path.Combine(Path.GetTempPath(), "wmc_unsigned_" + Guid.NewGuid() + ".exe");
+                var version = AssemblyName.GetAssemblyName(typeof(Updater).Assembly.Location).Version;
+                var state = Tuple.Create(tempExe, @"C:\App\WinMemoryCleaner.exe", "WinMemoryCleaner.exe", version, new string[0]);
+                var shutdownCalled = false;
+
+                try
+                {
+                    File.Copy(typeof(Updater).Assembly.Location, tempExe, true);
+                    Assert.IsFalse(Updater.ProcessFileDownload(state, null, false, () => shutdownCalled = true));
+                    Assert.IsFalse(shutdownCalled);
+                    Assert.IsNull(Updater.Process);
+                    Assert.IsFalse(File.Exists(tempExe));
+
+                    File.Copy(typeof(Updater).Assembly.Location, tempExe, true);
+                    var wrongSigner = new X509Certificate2(Convert.FromBase64String(WrongSignerCertificateBase64));
+                    Assert.IsFalse(Updater.ProcessFileDownload(state, null, false, () => shutdownCalled = true, null, _ => true, _ => wrongSigner));
+                    Assert.IsFalse(shutdownCalled);
+                    Assert.IsNull(Updater.Process);
+                    Assert.IsFalse(File.Exists(tempExe));
+                }
+                finally
+                {
+                    Updater.ResetState();
+                    Helper.DeleteFile(tempExe);
+                }
+            }
+
+            [Test]
+            public void Updater_ReplaceExecutable_ReplacesTargetWithoutLeavingBackupOrTempFiles()
+            {
+                var target = Path.Combine(Path.GetTempPath(), "wmc_target_" + Guid.NewGuid().ToString("N") + ".exe");
+                var temp = Path.Combine(Path.GetTempPath(), "wmc_temp_" + Guid.NewGuid().ToString("N") + ".exe");
+
+                try
+                {
+                    File.WriteAllText(target, "old");
+                    File.WriteAllText(temp, "new");
+
+                    Assert.IsTrue(Updater.ReplaceExecutable(temp, target));
+                    Assert.AreEqual("new", File.ReadAllText(target));
+                    Assert.IsFalse(File.Exists(temp));
+                    Assert.AreEqual(0, Directory.GetFiles(Path.GetTempPath(), Path.GetFileName(target) + ".old.*").Length);
+                }
+                finally
+                {
+                    Helper.DeleteFile(target);
+                    Helper.DeleteFile(temp);
+                }
+            }
+
+            [Test]
+            public void Updater_PrepareUpdateTransition_RollsBackOnReplacementFailure()
+            {
+                var temp = Path.Combine(Path.GetTempPath(), "wmc_transition_" + Guid.NewGuid().ToString("N") + ".exe");
+                var shutdownCalled = false;
+
+                try
+                {
+                    File.WriteAllText(temp, "new");
+
+                    Assert.IsFalse(Updater.PrepareUpdateTransition(temp, "relative.exe", new Version(3, 0, 9, 0), null, () => shutdownCalled = true, (t, p) => true));
+                    Assert.IsFalse(shutdownCalled);
+                    Assert.IsNull(Updater.Process);
+                    Assert.IsFalse(File.Exists(temp));
+
+                    File.WriteAllText(temp, "new");
+                    Assert.IsFalse(Updater.PrepareUpdateTransition(temp, @"C:\App\WinMemoryCleaner.exe", new Version(3, 0, 9, 0), null, () => shutdownCalled = true, (t, p) => false));
+                    Assert.IsFalse(shutdownCalled);
+                    Assert.IsNull(Updater.Process);
+                    Assert.IsFalse(File.Exists(temp));
+                }
+                finally
+                {
+                    Updater.ResetState();
+                    Helper.DeleteFile(temp);
+                }
+            }
+
+            [Test]
+            public void Helper_IsExecutablePathMatch_CanonicalizesAndRejectsInvalidPaths()
+            {
+                var executable = Assembly.GetExecutingAssembly().Location;
+
+                Assert.IsTrue(Helper.IsExecutablePathMatch(executable, executable.ToUpperInvariant()));
+                Assert.IsFalse(Helper.IsExecutablePathMatch(executable, @"C:\Other\App.exe"));
+                Assert.IsFalse(Helper.IsExecutablePathMatch(null, executable));
+                Assert.IsFalse(Helper.IsExecutablePathMatch(executable, null));
+                Assert.IsFalse(Helper.IsExecutablePathMatch("::invalid::", executable));
+            }
+
+            [Test]
+            public void Helper_CleanupOrphanedShortcutFiles_RemovesOnlyOrphanedNewLinks()
+            {
+                var directory = Path.Combine(Path.GetTempPath(), "wmc_shortcuts_" + Guid.NewGuid().ToString("N"));
+                var orphan = Path.Combine(directory, "Windows Memory Cleaner.lnk.new");
+                var keep = Path.Combine(directory, "Windows Memory Cleaner.lnk");
+
+                try
+                {
+                    Directory.CreateDirectory(directory);
+                    File.WriteAllText(orphan, "orphan");
+                    File.WriteAllText(keep, "valid");
+
+                    Helper.CleanupOrphanedShortcutFiles(directory);
+
+                    Assert.IsFalse(File.Exists(orphan));
+                    Assert.IsTrue(File.Exists(keep));
+                    Assert.DoesNotThrow(() => Helper.CleanupOrphanedShortcutFiles(null));
+                    Assert.DoesNotThrow(() => Helper.CleanupOrphanedShortcutFiles(Path.Combine(directory, "missing")));
+                }
+                finally
+                {
+                    if (Directory.Exists(directory))
+                    {
+                        Directory.Delete(directory, true);
+                    }
+                }
+            }
+
+            [Test]
+            public void App_TerminateMatchingInstances_KillsOnlyVerifiedPathsAndDisposesAllHandles()
+            {
+                var expectedPath = Assembly.GetExecutingAssembly().Location;
+                var matching = new TrackingProcess { ProcessId = 101, ImagePath = expectedPath };
+                var unmatched = new TrackingProcess { ProcessId = 102, ImagePath = @"C:\Unrelated\Other.exe" };
+                var current = new TrackingProcess { ProcessId = 100, ImagePath = expectedPath };
+                var inaccessible = new TrackingProcess { ProcessId = 103, ImagePath = expectedPath, ThrowOnRead = true };
+                var failingTermination = new TrackingProcess { ProcessId = 104, ImagePath = expectedPath, ThrowOnTerminate = true };
+                var processes = new Process[] { matching, unmatched, current, inaccessible, failingTermination };
+                var terminated = new List<int>();
+
+                App.TerminateMatchingInstances
+                (
+                    "WinMemoryCleaner",
+                    100,
+                    expectedPath,
+                    _ => processes,
+                    p => ((TrackingProcess)p).ProcessId,
+                    p =>
+                    {
+                        var tracked = (TrackingProcess)p;
+
+                        if (tracked.ThrowOnRead)
+                        {
+                            throw new Win32Exception(5);
+                        }
+
+                        return tracked.ImagePath;
+                    },
+                    p =>
+                    {
+                        var tracked = (TrackingProcess)p;
+                        terminated.Add(tracked.ProcessId);
+
+                        if (tracked.ThrowOnTerminate)
+                        {
+                            throw new InvalidOperationException("termination failed");
+                        }
+                    }
+                );
+
+                CollectionAssert.AreEqual(new[] { 101, 104 }, terminated);
+
+                foreach (var process in processes)
+                {
+                    Assert.IsTrue(((TrackingProcess)process).IsDisposed);
+                }
+
+                Assert.DoesNotThrow(() => App.TerminateMatchingInstances(null, 100, expectedPath));
+                Assert.DoesNotThrow(() => App.TerminateMatchingInstances("WinMemoryCleaner", 100, expectedPath, _ => { throw new InvalidOperationException("enumeration failed"); }));
+            }
+
+            [Test]
+            public void App_BuildStartupTaskXml_EscapesNonAsciiSpacesAndBatteryConditions()
+            {
+                const string path = @"C:\Program Files\Üser & Apps\WinMemory Cleaner.exe";
+                const string sid = "S-1-5-21-123-456-789-1001";
+                var xml = App.BuildStartupTaskXml(path, sid, "WMC & <Author>", new DateTime(2026, 12, 30, 12, 0, 0));
+
+                var settings = new System.Xml.XmlReaderSettings
+                {
+                    DtdProcessing = System.Xml.DtdProcessing.Prohibit,
+                    XmlResolver = null
+                };
+                var document = new System.Xml.XmlDocument { XmlResolver = null };
+
+                using (var reader = System.Xml.XmlReader.Create(new StringReader(xml), settings))
+                {
+                    document.Load(reader);
+                }
+
+                Assert.AreEqual("\"" + path + "\"", document.SelectSingleNode("/*[local-name()='Task']/*[local-name()='Actions']/*[local-name()='Exec']/*[local-name()='Command']").InnerText);
+                Assert.AreEqual(sid, document.SelectSingleNode("/*[local-name()='Task']/*[local-name()='Principals']/*[local-name()='Principal']/*[local-name()='UserId']").InnerText);
+                Assert.AreEqual("HighestAvailable", document.SelectSingleNode("/*[local-name()='Task']/*[local-name()='Principals']/*[local-name()='Principal']/*[local-name()='RunLevel']").InnerText);
+                Assert.AreEqual("false", document.SelectSingleNode("/*[local-name()='Task']/*[local-name()='Settings']/*[local-name()='DisallowStartIfOnBatteries']").InnerText);
+                Assert.AreEqual("false", document.SelectSingleNode("/*[local-name()='Task']/*[local-name()='Settings']/*[local-name()='StopIfGoingOnBatteries']").InnerText);
+                Assert.AreEqual("WMC & <Author>", document.SelectSingleNode("/*[local-name()='Task']/*[local-name()='RegistrationInfo']/*[local-name()='Author']").InnerText);
+                Assert.IsTrue(App.IsStartupTaskCommandValid(xml, path));
+
+                var invalidSidXml = App.BuildStartupTaskXml(path, "<invalid>", "Author", new DateTime(2026, 12, 30));
+                Assert.IsFalse(invalidSidXml.Contains("<UserId><invalid></UserId>"));
+                Assert.Throws<ArgumentException>(() => App.BuildStartupTaskXml("", sid, "Author", new DateTime(2026, 12, 30)));
+            }
+
+            [Test]
+            public void App_BuildSchtasksArguments_EscapesFallbackXmlAndDeleteArguments()
+            {
+                const string path = @"C:\Program Files\Üser & Apps\WinMemory Cleaner.exe";
+                var fallback = App.BuildFallbackStartupArguments(Constants.App.Title, path, @"DOMAIN\Üser & Co");
+                var xmlArgs = App.BuildXmlStartupArguments(Constants.App.Title, @"C:\Temp\task & ü.xml");
+                var deleteArgs = App.BuildDeleteStartupArguments(Constants.App.Title);
+
+                Assert.IsTrue(fallback.Contains("/RL HIGHEST"));
+                Assert.IsTrue(fallback.Contains("/TR \"\\\"" + path + "\\\"\""));
+                Assert.IsTrue(fallback.Contains("/RU \"DOMAIN\\Üser & Co\""));
+                Assert.AreEqual("/CREATE /F /TN \"Windows Memory Cleaner\" /XML \"C:\\Temp\\task & ü.xml\"", xmlArgs);
+                Assert.AreEqual("/DELETE /F /TN \"Windows Memory Cleaner\"", deleteArgs);
+                Assert.AreEqual("\"a\\\"b\"", App.QuoteSchtasksArgument("a\"b"));
+                Assert.Throws<ArgumentException>(() => App.QuoteSchtasksArgument(null));
+                Assert.Throws<ArgumentException>(() => App.QuoteSchtasksArgument("a\r\nb"));
+                Assert.IsTrue(App.IsValidUserSid("S-1-5-21-1-2-3-1001"));
+                Assert.IsFalse(App.IsValidUserSid("<script>"));
+            }
+
+            [Test]
+            public void App_GetStartupTaskCommand_HandlesQuotedEscapedAndMalformedXml()
+            {
+                const string expected = @"C:\Program Files\WinMemory Cleaner\WinMemoryCleaner.exe";
+                var validXml = "<?xml version=\"1.0\" encoding=\"UTF-16\"?><Task xmlns=\"http://schemas.microsoft.com/windows/2004/02/mit/task\"><Actions Context=\"Author\"><Exec><Command>\"" + System.Security.SecurityElement.Escape(expected) + "\"</Command></Exec></Actions></Task>";
+                var unquotedXml = "<Task><Actions><Exec><Command>" + System.Security.SecurityElement.Escape(expected) + "</Command></Exec></Actions></Task>";
+                var orphanXml = "<Task><Actions><Exec><Command>\"C:\\Unrelated\\Other.exe\"</Command></Exec></Actions></Task>";
+
+                Assert.AreEqual(expected, App.GetStartupTaskCommand(validXml));
+                Assert.AreEqual(expected, App.GetStartupTaskCommand(unquotedXml));
+                Assert.IsTrue(App.IsStartupTaskCommandValid(validXml, expected.ToUpperInvariant()));
+                Assert.IsFalse(App.IsStartupTaskCommandValid(orphanXml, expected));
+                Assert.IsNull(App.GetStartupTaskCommand("<Task><Actions>"));
+                Assert.IsNull(App.GetStartupTaskCommand("<Task><Actions><Exec></Exec></Actions></Task>"));
+                Assert.IsNull(App.GetStartupTaskCommand(null));
+            }
+
+            [Test]
+            public void App_ValidateStartupTask_RemovesOnlyOrphanedTasks()
+            {
+                var expected = Assembly.GetExecutingAssembly().Location;
+                var validXml = "<Task><Actions><Exec><Command>\"" + System.Security.SecurityElement.Escape(expected) + "\"</Command></Exec></Actions></Task>";
+                var orphanXml = "<Task><Actions><Exec><Command>\"C:\\Unrelated\\Other.exe\"</Command></Exec></Actions></Task>";
+                var removed = 0;
+
+                Action remover = () => removed++;
+
+                App.ValidateStartupTask(expected, () => validXml, remover);
+                App.ValidateStartupTask(expected, () => null, remover);
+                App.ValidateStartupTask(expected, () => { throw new InvalidOperationException("query failed"); }, remover);
+                Assert.AreEqual(0, removed);
+
+                App.ValidateStartupTask(expected, () => orphanXml, remover);
+                Assert.AreEqual(1, removed);
+
+                Assert.DoesNotThrow(() => App.ValidateStartupTask(expected, () => orphanXml, () => { throw new InvalidOperationException("delete failed"); }));
+                App.ValidateStartupTask(null, () => orphanXml, remover);
+                Assert.AreEqual(1, removed);
+            }
+
+            [Test]
+            public void App_TryCreateInstanceMutex_RecoversAbandonedMutexAndPreservesNormalAcquisition()
+            {
+                var abandonedName = "WinMemoryCleanerTest_" + Guid.NewGuid().ToString("N");
+                var worker = new Thread(() =>
+                {
+                    bool created;
+                    _abandonedMutexHandle = new Mutex(true, abandonedName, out created);
+
+                    if (!created)
+                    {
+                        throw new InvalidOperationException("Could not create abandoned mutex fixture.");
+                    }
+                });
+
+                worker.Start();
+                Assert.IsTrue(worker.Join(5000));
+
+                Mutex recovered = null;
+                bool abandoned;
+
+                try
+                {
+                    Assert.IsTrue(App.TryCreateInstanceMutex(abandonedName, out recovered, out abandoned));
+                    Assert.IsTrue(abandoned);
+                    Assert.IsNotNull(recovered);
+                    Assert.IsTrue(recovered.WaitOne(0));
+                    recovered.ReleaseMutex();
+                }
+                finally
+                {
+                    if (recovered != null)
+                    {
+                        recovered.Dispose();
+                    }
+
+                    if (_abandonedMutexHandle != null)
+                    {
+                        _abandonedMutexHandle.Dispose();
+                        _abandonedMutexHandle = null;
+                    }
+                }
+
+                var normalName = "WinMemoryCleanerTest_" + Guid.NewGuid().ToString("N");
+                Mutex primary = null;
+                Mutex secondary = null;
+
+                try
+                {
+                    Assert.IsTrue(App.TryCreateInstanceMutex(normalName, out primary, out abandoned));
+                    Assert.IsFalse(abandoned);
+                    Assert.IsFalse(App.TryCreateInstanceMutex(normalName, out secondary, out abandoned));
+                    Assert.IsNull(secondary);
+                    primary.ReleaseMutex();
+                }
+                finally
+                {
+                    if (primary != null)
+                    {
+                        primary.Dispose();
+                    }
+
+                    if (secondary != null)
+                    {
+                        secondary.Dispose();
+                    }
+                }
+            }
+
+            private sealed class TrackingProcess : Process
+            {
+                public bool IsDisposed { get; private set; }
+                public string ImagePath { get; set; }
+                public int ProcessId { get; set; }
+                public bool ThrowOnRead { get; set; }
+                public bool ThrowOnTerminate { get; set; }
+
+                protected override void Dispose(bool disposing)
+                {
+                    IsDisposed = true;
+                    base.Dispose(disposing);
                 }
             }
         }

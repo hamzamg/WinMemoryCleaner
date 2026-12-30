@@ -13,6 +13,7 @@ namespace WinMemoryCleaner
         {
             public const int AutoOptimizationMemoryUsageInterval = 5; // Minute
             public const int AutoUpdateInterval = 24; // Hour
+            public const string CodeSigningEku = "1.3.6.1.5.5.7.3.3";
             public const string EmbeddedResourcePath = "WinMemoryCleaner.Resources.";
             public const string EmbeddedResourcePathExtension = ".json";
             public const string HeaderIconResourceKey = "ApplicationHeaderIcon";
@@ -22,6 +23,7 @@ namespace WinMemoryCleaner
             public const string LocalizationResourcePath = EmbeddedResourcePath + "Localization.";
             public const string Name = "WinMemoryCleaner";
             public const string Shortcut = "Windows Memory Cleaner.lnk";
+            public const string SignerSubject = "CN=SignPath Foundation, O=SignPath Foundation, L=Lewes, S=Delaware, C=US";
             public const string ThemesResourcePath = EmbeddedResourcePath + "Themes.";
             public const string Title = "Windows Memory Cleaner";
             public const string VersionFormat = "{0}.{1}.{2}";

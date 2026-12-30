@@ -14,10 +14,12 @@ using System.Security;
 using System.Security.Principal;
 using System.ServiceProcess;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows;
 using System.Windows.Forms;
 using System.Windows.Threading;
+using System.Xml;
 
 namespace WinMemoryCleaner
 {
@@ -153,15 +155,20 @@ namespace WinMemoryCleaner
             Version = Helper.GetVersion();
 
             // Check if app is already running
-            bool createdNew;
-
-            _mutex = new Mutex(true, Constants.App.Id, out createdNew);
+            bool abandoned;
+            var createdNew = TryCreateInstanceMutex(Constants.App.Id, out _mutex, out abandoned);
             _isRunning = !createdNew;
+
+            if (abandoned)
+            {
+                Logger.Warning("Abandoned application mutex detected; recovered primary instance ownership.");
+            }
 
             // App Migration
             if (!_isRunning)
             {
                 Migrator.Run();
+                ValidateStartupTask(Path);
             }
 
             // App priority
@@ -552,7 +559,10 @@ namespace WinMemoryCleaner
                             Updater.Update(commandLineArguments);
                         }
 
-                        NativeMethods.AllowSetForegroundWindow(Process.GetCurrentProcess().Id);
+                        using (var currentProcess = Process.GetCurrentProcess())
+                        {
+                            NativeMethods.AllowSetForegroundWindow(currentProcess.Id);
+                        }
 
                         // App startup shortcut
                         Helper.StartMenuShortcut(Settings.CreateStartMenuShortcut);
@@ -602,21 +612,9 @@ namespace WinMemoryCleaner
                         {
                             Logger.EnableConsoleOutput();
 
-                            // Kill all other running instances of the application to prevent conflicts and infinite loops
-                            var currentProcess = Process.GetCurrentProcess();
-                            var processes = Process.GetProcessesByName(currentProcess.ProcessName).Where(p => p.Id != currentProcess.Id);
-
-                            foreach (var process in processes)
+                            using (var currentProcess = Process.GetCurrentProcess())
                             {
-                                try
-                                {
-                                    process.Kill();
-                                    process.WaitForExit(5000); // Wait up to 5 seconds for process to exit
-                                }
-                                catch
-                                {
-                                    // ignorded
-                                }
+                                TerminateMatchingInstances(currentProcess.ProcessName, currentProcess.Id, Path);
                             }
 
                             Settings.Reset(keepLanguage: true); // Reset settings to defaults while preserving language preference
@@ -715,6 +713,115 @@ namespace WinMemoryCleaner
             }
         }
 
+        internal static string BuildStartupTaskXml(string executablePath, string userSid, string author, DateTime creationTime)
+        {
+            if (string.IsNullOrWhiteSpace(executablePath))
+            {
+                throw new ArgumentException("Executable path cannot be null or empty.", "executablePath");
+            }
+
+            var principalId = IsValidUserSid(userSid) ? userSid : SecurityElement.Escape(Environment.UserName);
+            var command = SecurityElement.Escape(QuoteSchtasksArgument(executablePath));
+            var safeAuthor = SecurityElement.Escape(author ?? string.Empty);
+
+            return string.Format
+            (
+                CultureInfo.InvariantCulture,
+                @"<?xml version=""1.0"" encoding=""UTF-16""?>
+<Task version=""1.2"" xmlns=""http://schemas.microsoft.com/windows/2004/02/mit/task"">
+    <RegistrationInfo>
+        <Author>{3}</Author>
+        <Description>Runs {0} at logon.</Description>
+        <Date>{4}</Date>
+    </RegistrationInfo>
+    <Triggers>
+        <LogonTrigger>
+            <Enabled>true</Enabled>
+        </LogonTrigger>
+    </Triggers>
+    <Principals>
+        <Principal id=""Author"">
+            <UserId>{2}</UserId>
+            <LogonType>InteractiveToken</LogonType>
+            <RunLevel>HighestAvailable</RunLevel>
+        </Principal>
+    </Principals>
+    <Settings>
+        <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+        <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+        <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+        <AllowHardTerminate>true</AllowHardTerminate>
+        <StartWhenAvailable>true</StartWhenAvailable>
+        <RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable>
+        <IdleSettings>
+            <WaitTimeout>PT10M</WaitTimeout>
+            <StopOnIdleEnd>false</StopOnIdleEnd>
+            <RestartOnIdle>false</RestartOnIdle>
+        </IdleSettings>
+        <AllowStartOnDemand>true</AllowStartOnDemand>
+        <Enabled>true</Enabled>
+        <Hidden>false</Hidden>
+        <RunOnlyIfIdle>false</RunOnlyIfIdle>
+        <WakeToRun>false</WakeToRun>
+        <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
+        <Priority>7</Priority>
+    </Settings>
+    <Actions Context=""Author"">
+        <Exec>
+            <Command>{1}</Command>
+        </Exec>
+    </Actions>
+</Task>",
+                SecurityElement.Escape(Constants.App.Title),
+                command,
+                principalId,
+                safeAuthor,
+                creationTime.ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture)
+            );
+        }
+
+        internal static string BuildFallbackStartupArguments(string title, string executablePath, string user)
+        {
+            return string.Format
+            (
+                CultureInfo.InvariantCulture,
+                "/CREATE /F /SC ONLOGON /RL HIGHEST /TN {0} /TR {1} /RU {2}",
+                QuoteSchtasksArgument(title),
+                QuoteSchtasksArgument(QuoteSchtasksArgument(executablePath)),
+                QuoteSchtasksArgument(user)
+            );
+        }
+
+        internal static string BuildXmlStartupArguments(string title, string xmlPath)
+        {
+            return string.Format(CultureInfo.InvariantCulture, "/CREATE /F /TN {0} /XML {1}", QuoteSchtasksArgument(title), QuoteSchtasksArgument(xmlPath));
+        }
+
+        internal static string BuildDeleteStartupArguments(string title)
+        {
+            return string.Format(CultureInfo.InvariantCulture, "/DELETE /F /TN {0}", QuoteSchtasksArgument(title));
+        }
+
+        internal static bool IsValidUserSid(string value)
+        {
+            return !string.IsNullOrWhiteSpace(value) && Regex.IsMatch(value, @"^S-1-[0-9]+(-[0-9]+)+$", RegexOptions.CultureInvariant);
+        }
+
+        internal static string QuoteSchtasksArgument(string value)
+        {
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                throw new ArgumentException("Argument cannot be null or empty.", "value");
+            }
+
+            if (value.IndexOfAny(new[] { '\r', '\n', '\0' }) >= 0)
+            {
+                throw new ArgumentException("Argument contains invalid control characters.", "value");
+            }
+
+            return "\"" + value.Replace("\"", "\\\"") + "\"";
+        }
+
         public static void RunOnStartup(bool enable)
         {
             try
@@ -735,62 +842,8 @@ namespace WinMemoryCleaner
                         {
                             userSid = identity != null && identity.User != null ? identity.User.Value : string.Empty;
                         }
-
-                        var taskXml = string.Format
-                        (
-                            CultureInfo.InvariantCulture,
-                            @"<?xml version=""1.0"" encoding=""UTF-16""?>
-                            <Task version=""1.2""
-	                            xmlns=""http://schemas.microsoft.com/windows/2004/02/mit/task"">
-	                            <RegistrationInfo>
-		                            <Author>{3}</Author>
-		                            <Description>Runs {0} at logon.</Description>
-		                            <Date>{4}</Date>
-	                            </RegistrationInfo>
-	                            <Triggers>
-		                            <LogonTrigger>
-			                            <Enabled>true</Enabled>
-		                            </LogonTrigger>
-	                            </Triggers>
-	                            <Principals>
-		                            <Principal id=""Author"">
-			                            <UserId>{2}</UserId>
-			                            <LogonType>InteractiveToken</LogonType>
-			                            <RunLevel>HighestAvailable</RunLevel>
-		                            </Principal>
-	                            </Principals>
-	                            <Settings>
-		                            <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
-		                            <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
-		                            <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
-		                            <AllowHardTerminate>true</AllowHardTerminate>
-		                            <StartWhenAvailable>true</StartWhenAvailable>
-		                            <RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable>
-		                            <IdleSettings>
-			                            <WaitTimeout>PT10M</WaitTimeout>
-			                            <StopOnIdleEnd>false</StopOnIdleEnd>
-			                            <RestartOnIdle>false</RestartOnIdle>
-		                            </IdleSettings>
-		                            <AllowStartOnDemand>true</AllowStartOnDemand>
-		                            <Enabled>true</Enabled>
-		                            <Hidden>false</Hidden>
-		                            <RunOnlyIfIdle>false</RunOnlyIfIdle>
-		                            <WakeToRun>false</WakeToRun>
-		                            <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
-		                            <Priority>7</Priority>
-	                            </Settings>
-	                            <Actions Context=""Author"">
-		                            <Exec>
-			                            <Command>""{1}""</Command>
-		                            </Exec>
-	                            </Actions>
-                            </Task>",
-                            SecurityElement.Escape(Constants.App.Title),
-                            SecurityElement.Escape(Path),
-                            userSid,
-                            SecurityElement.Escape(string.Format(CultureInfo.InvariantCulture, "WMC {0} ({1})", string.Format(Localizer.Culture, Constants.App.VersionFormat, Version.Major, Version.Minor, Version.Build), Environment.UserName)),
-                            DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture)
-                        );
+                        var author = string.Format(CultureInfo.InvariantCulture, "WMC {0} ({1})", string.Format(Localizer.Culture, Constants.App.VersionFormat, Version.Major, Version.Minor, Version.Build), Environment.UserName);
+                        var taskXml = BuildStartupTaskXml(Path, userSid, author, DateTime.Now);
 
                         tempXmlFile = System.IO.Path.GetTempFileName();
 
@@ -798,7 +851,7 @@ namespace WinMemoryCleaner
 
                         var createResult = operatingSystemService.Run(new ProcessStartInfo("schtasks")
                         {
-                            Arguments = string.Format(CultureInfo.InvariantCulture, @"/CREATE /F /TN ""{0}"" /XML ""{1}""", Constants.App.Title, tempXmlFile),
+                            Arguments = BuildXmlStartupArguments(Constants.App.Title, tempXmlFile),
                             CreateNoWindow = true,
                             UseShellExecute = false,
                             WindowStyle = ProcessWindowStyle.Hidden,
@@ -832,7 +885,7 @@ namespace WinMemoryCleaner
 
                         var fallbackResult = operatingSystemService.Run(new ProcessStartInfo("schtasks")
                         {
-                            Arguments = string.Format(CultureInfo.InvariantCulture, @"/CREATE /F /SC ONLOGON /TN ""{0}"" /TR ""{1}"" /RU ""{2}""", Constants.App.Title, Path, Environment.UserName),
+                            Arguments = BuildFallbackStartupArguments(Constants.App.Title, Path, Environment.UserName),
                             CreateNoWindow = true,
                             UseShellExecute = false,
                             WindowStyle = ProcessWindowStyle.Hidden,
@@ -849,7 +902,7 @@ namespace WinMemoryCleaner
                 {
                     operatingSystemService.Run(new ProcessStartInfo("schtasks")
                     {
-                        Arguments = string.Format(CultureInfo.InvariantCulture, @"/DELETE /F /TN ""{0}""", Constants.App.Title),
+                        Arguments = BuildDeleteStartupArguments(Constants.App.Title),
                         CreateNoWindow = true,
                         UseShellExecute = false,
                         WindowStyle = ProcessWindowStyle.Hidden
@@ -949,6 +1002,231 @@ namespace WinMemoryCleaner
             }
             catch
             {
+            }
+        }
+
+        internal static void TerminateMatchingInstances(
+            string processName,
+            int currentProcessId,
+            string expectedPath,
+            Func<string, Process[]> processesProvider = null,
+            Func<Process, int> processIdReader = null,
+            Func<Process, string> imagePathReader = null,
+            Action<Process> processTerminator = null)
+        {
+            if (string.IsNullOrWhiteSpace(processName) || string.IsNullOrWhiteSpace(expectedPath))
+            {
+                return;
+            }
+
+            var provider = processesProvider ?? new Func<string, Process[]>(Process.GetProcessesByName);
+            var idReader = processIdReader ?? new Func<Process, int>(process => process.Id);
+            var reader = imagePathReader ?? new Func<Process, string>(process => process.MainModule.FileName);
+            var terminator = processTerminator ?? new Action<Process>(process =>
+            {
+                process.Kill();
+                process.WaitForExit(5000);
+            });
+
+            Process[] processes;
+
+            try
+            {
+                processes = provider(processName);
+            }
+            catch (Exception ex)
+            {
+                Logger.Debug("Failed to enumerate processes for reset: " + ex.GetMessage());
+                return;
+            }
+
+            foreach (var process in processes)
+            {
+                using (process)
+                {
+                    try
+                    {
+                        var processId = idReader(process);
+
+                        if (processId == currentProcessId)
+                        {
+                            continue;
+                        }
+
+                        var imagePath = reader(process);
+
+                        if (!Helper.IsExecutablePathMatch(imagePath, expectedPath))
+                        {
+                            Logger.Debug("Skipping reset termination of process " + processId.ToString(CultureInfo.InvariantCulture) + " with unmatched executable path.");
+                            continue;
+                        }
+
+                        terminator(process);
+                    }
+                    catch (Exception ex)
+                    {
+                        Logger.Debug("Failed to terminate process: " + ex.GetMessage());
+                    }
+                }
+            }
+        }
+
+        internal static string GetStartupTaskCommand(string taskXml)
+        {
+            if (string.IsNullOrWhiteSpace(taskXml))
+            {
+                return null;
+            }
+
+            try
+            {
+                var settings = new XmlReaderSettings
+                {
+                    DtdProcessing = DtdProcessing.Prohibit,
+                    XmlResolver = null
+                };
+
+                var document = new XmlDocument { XmlResolver = null };
+
+                using (var reader = XmlReader.Create(new StringReader(taskXml), settings))
+                {
+                    document.Load(reader);
+                }
+                var node = document.SelectSingleNode("/*[local-name()='Task']/*[local-name()='Actions']/*[local-name()='Exec']/*[local-name()='Command']");
+                var command = node != null ? node.InnerText : null;
+
+                if (string.IsNullOrWhiteSpace(command))
+                {
+                    return null;
+                }
+
+                var trimmed = command.Trim();
+
+                if (trimmed.Length >= 2 && trimmed[0] == '"' && trimmed[trimmed.Length - 1] == '"')
+                {
+                    trimmed = trimmed.Substring(1, trimmed.Length - 2);
+                }
+
+                return trimmed;
+            }
+            catch (Exception ex)
+            {
+                Logger.Debug("Failed to parse startup task XML: " + ex.GetMessage());
+                return null;
+            }
+        }
+
+        internal static bool IsStartupTaskCommandValid(string taskXml, string expectedPath)
+        {
+            var command = GetStartupTaskCommand(taskXml);
+
+            return !string.IsNullOrWhiteSpace(command) && Helper.IsExecutablePathMatch(command, expectedPath);
+        }
+
+        internal static string ReadStartupTaskXml()
+        {
+            using (var process = new Process())
+            {
+                process.StartInfo = new ProcessStartInfo("schtasks")
+                {
+                    Arguments = string.Format(CultureInfo.InvariantCulture, @"/QUERY /TN ""{0}"" /XML /FO LIST", Constants.App.Title),
+                    CreateNoWindow = true,
+                    RedirectStandardError = true,
+                    RedirectStandardOutput = true,
+                    UseShellExecute = false,
+                    WindowStyle = ProcessWindowStyle.Hidden
+                };
+
+                process.Start();
+                var output = process.StandardOutput.ReadToEnd();
+                process.WaitForExit(5000);
+
+                return process.ExitCode == Constants.Win.SystemErrorCode.ErrorSuccess ? output : null;
+            }
+        }
+
+        internal static bool TryCreateInstanceMutex(string name, out Mutex mutex, out bool abandoned)
+        {
+            abandoned = false;
+            mutex = null;
+            bool createdNew;
+
+            try
+            {
+                mutex = new Mutex(false, name, out createdNew);
+                var acquired = false;
+
+                try
+                {
+                    acquired = mutex.WaitOne(0);
+                }
+                catch (AbandonedMutexException)
+                {
+                    abandoned = true;
+                    return true;
+                }
+
+                if (!createdNew || !acquired)
+                {
+                    if (acquired)
+                    {
+                        mutex.ReleaseMutex();
+                    }
+
+                    mutex.Dispose();
+                    mutex = null;
+                }
+
+                return createdNew && acquired;
+            }
+            catch
+            {
+                if (mutex != null)
+                {
+                    mutex.Dispose();
+                    mutex = null;
+                }
+
+                return false;
+            }
+        }
+
+        internal static void ValidateStartupTask(string expectedPath, Func<string> taskXmlReader = null, Action taskRemover = null)
+        {
+            if (string.IsNullOrWhiteSpace(expectedPath))
+            {
+                return;
+            }
+
+            var reader = taskXmlReader ?? ReadStartupTaskXml;
+            var remover = taskRemover ?? (() => RunOnStartup(false));
+
+            string taskXml;
+
+            try
+            {
+                taskXml = reader();
+            }
+            catch (Exception ex)
+            {
+                Logger.Debug("Failed to query startup task: " + ex.GetMessage());
+                return;
+            }
+
+            if (string.IsNullOrWhiteSpace(taskXml) || IsStartupTaskCommandValid(taskXml, expectedPath))
+            {
+                return;
+            }
+
+            Logger.Warning("Startup task points to an unexpected executable; removing orphaned task.");
+
+            try
+            {
+                remover();
+            }
+            catch (Exception ex)
+            {
+                Logger.Debug("Failed to remove orphaned startup task: " + ex.GetMessage());
             }
         }
 
