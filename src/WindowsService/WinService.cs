@@ -145,25 +145,27 @@ namespace WinMemoryCleaner
                 // Update memory info
                 _computer.Memory = _memoryService.Memory;
 
-                // Interval
-                if (Settings.AutoOptimizationInterval > 0 &&
-                    DateTimeOffset.Now.Subtract(_lastAutoOptimizationByInterval).TotalHours >= Settings.AutoOptimizationInterval)
+                var now = DateTimeOffset.Now;
+                var reason = AutoOptimizationPolicy.GetTriggerReason(
+                    Settings.AutoOptimizationInterval,
+                    _lastAutoOptimizationByInterval,
+                    Settings.AutoOptimizationMemoryUsage,
+                    (int)_computer.Memory.Physical.Free.Percentage,
+                    _lastAutoOptimizationByMemoryUsage,
+                    now);
+
+                if (reason.HasValue)
                 {
-                    _memoryService.Optimize(Enums.Memory.Optimization.Reason.Schedule, Settings.MemoryAreas);
+                    _memoryService.Optimize(reason.Value, Settings.MemoryAreas);
 
-                    _lastAutoOptimizationByInterval = DateTimeOffset.Now;
-                    return;
-                }
-
-                // Memory usage
-                if (Settings.AutoOptimizationMemoryUsage > 0 &&
-                    _computer.Memory.Physical.Free.Percentage < Settings.AutoOptimizationMemoryUsage &&
-                    DateTimeOffset.Now.Subtract(_lastAutoOptimizationByMemoryUsage).TotalMinutes >= Constants.App.AutoOptimizationMemoryUsageInterval)
-                {
-                    _memoryService.Optimize(Enums.Memory.Optimization.Reason.LowMemory, Settings.MemoryAreas);
-
-                    _lastAutoOptimizationByMemoryUsage = DateTimeOffset.Now;
-                    return;
+                    if (reason.Value == Enums.Memory.Optimization.Reason.Schedule)
+                    {
+                        _lastAutoOptimizationByInterval = now;
+                    }
+                    else
+                    {
+                        _lastAutoOptimizationByMemoryUsage = now;
+                    }
                 }
             }
             catch (Exception ex)
