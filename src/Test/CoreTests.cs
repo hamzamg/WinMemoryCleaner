@@ -2092,6 +2092,69 @@ namespace WinMemoryCleaner.Test
             {
                 Assert.DoesNotThrow(() => { var use = Settings.UseHotkey; });
             }
+
+            [Test]
+            public void ReadSetting_ConvertsValuesAndFallsBackIndividuallyOnMissingMalformedOrDeniedReads()
+            {
+                Assert.AreEqual(42, Settings.ReadSetting("Interval", 42, value => Convert.ToInt32(value, CultureInfo.InvariantCulture), _ => null));
+                Assert.AreEqual(7, Settings.ReadSetting("Interval", 42, value => Convert.ToInt32(value, CultureInfo.InvariantCulture), _ => "7"));
+                Assert.AreEqual(42, Settings.ReadSetting("Interval", 42, value => Convert.ToInt32(value, CultureInfo.InvariantCulture), _ => "not-a-number"));
+                Assert.AreEqual(42, Settings.ReadSetting("Interval", 42, value => Convert.ToInt32(value, CultureInfo.InvariantCulture), _ => { throw new UnauthorizedAccessException("denied"); }));
+                Assert.AreEqual("fr", Settings.ReadSetting("Language", "en", value => Convert.ToString(value, CultureInfo.InvariantCulture), _ => "fr"));
+            }
+
+            [Test]
+            public void WriteSetting_ReportsIndividualFailuresWithoutAbortingSubsequentWrites()
+            {
+                var written = new Dictionary<string, object>();
+
+                Action<string, object> set = (name, value) => written.Add(name, value);
+
+                Assert.IsTrue(Settings.WriteSetting("First", 1, set));
+                Assert.IsFalse(Settings.WriteSetting("Blocked", 2, (name, value) => { throw new UnauthorizedAccessException("denied"); }));
+                Assert.IsTrue(Settings.WriteSetting("Second", 3, set));
+                Assert.AreEqual(1, written["First"]);
+                Assert.AreEqual(3, written["Second"]);
+                Assert.IsFalse(written.ContainsKey("Blocked"));
+            }
+
+            [Test]
+            public void ReadProcessExclusionNames_NormalizesValidEntriesAndSkipsInvalidOnes()
+            {
+                var target = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+
+                Settings.ReadProcessExclusionNames(new[] { "Notepad.exe", " My App .EXE ", null, "Chrome" }, target);
+
+                CollectionAssert.AreEquivalent(new[] { "notepad", "myapp.exe", "chrome" }, target);
+            }
+
+            [Test]
+            public void Reset_WithAndWithoutLanguagePreservation_RestoresDefaults()
+            {
+                var originalLanguage = Settings.Language;
+                var originalCompactMode = Settings.CompactMode;
+
+                try
+                {
+                    Settings.Language = "de";
+                    Settings.CompactMode = true;
+                    Settings.Reset(true);
+
+                    Assert.AreEqual("de", Settings.Language);
+                    Assert.IsFalse(Settings.CompactMode);
+
+                    Settings.Language = "fr";
+                    Settings.Reset();
+
+                    Assert.AreNotEqual("fr", Settings.Language);
+                }
+                finally
+                {
+                    Settings.Language = originalLanguage;
+                    Settings.CompactMode = originalCompactMode;
+                    Settings.Save();
+                }
+            }
         }
 
         [TestFixture]
