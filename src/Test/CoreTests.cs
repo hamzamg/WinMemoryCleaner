@@ -945,15 +945,16 @@ namespace WinMemoryCleaner.Test
             }
 
             [Test]
-            public void BuildUpdateArguments_QuotesPathsAndSanitizesArgs()
+            public void BuildUpdateArguments_AllowsOnlyKnownFlagsAndRejectsShellMetacharacters()
             {
                 var version = new Version(3, 0, 9, 0);
-                var noArgs = Updater.BuildUpdateArguments("WinMemoryCleaner.exe", @"C:\Temp\WinMemoryCleaner.exe", @"C:\Program Files (x86)\WinMemoryCleaner\WinMemoryCleaner.exe", version, null);
-                var withArgs = Updater.BuildUpdateArguments("WinMemoryCleaner.exe", @"C:\Temp\WinMemoryCleaner.exe", @"C:\Program Files (x86)\WinMemoryCleaner\WinMemoryCleaner.exe", version, new[] { "/CompactMode", "arg with spaces", "a&b", "  " });
+                var noArgs = Updater.BuildUpdateArguments(version, null);
+                var withArgs = Updater.BuildUpdateArguments(version, new[] { "/3.0.8.0", "-WorkingSet", "/CompactMode", "arg with spaces", "a&b", "/Reset", "/WorkingSet", "  " });
 
-                Assert.IsTrue(noArgs.Contains(@"move /y ""C:\Temp\WinMemoryCleaner.exe"" ""C:\Program Files (x86)\WinMemoryCleaner\WinMemoryCleaner.exe"""));
-                Assert.IsTrue(noArgs.EndsWith(@" /3.0.9.0)", StringComparison.Ordinal));
-                Assert.IsTrue(withArgs.EndsWith(@" /3.0.9.0 /CompactMode ""arg with spaces"" ""a&b"")", StringComparison.Ordinal));
+                Assert.AreEqual("/3.0.9.0", noArgs);
+                Assert.AreEqual("/3.0.9.0 /WorkingSet /Reset", withArgs);
+                Assert.IsFalse(withArgs.Contains("&"));
+                Assert.IsFalse(withArgs.Contains("cmd"));
             }
 
             [Test]
@@ -1177,20 +1178,16 @@ namespace WinMemoryCleaner.Test
                 Assert.IsFalse(Updater.ShouldUpdate(null, new Version(3, 0, 9, 0)));
                 Assert.IsFalse(Updater.ShouldUpdate(new Version(3, 0, 9, 0), null));
 
-                Assert.Throws<ArgumentException>(() => Updater.BuildUpdateArguments("", @"C:\t.exe", @"C:\p.exe", new Version(3, 0, 9, 0), null));
-                Assert.Throws<ArgumentException>(() => Updater.BuildUpdateArguments("a.exe", "", @"C:\p.exe", new Version(3, 0, 9, 0), null));
-                Assert.Throws<ArgumentException>(() => Updater.BuildUpdateArguments("a.exe", @"C:\t.exe", "", new Version(3, 0, 9, 0), null));
-                Assert.Throws<ArgumentNullException>(() => Updater.BuildUpdateArguments("a.exe", @"C:\t.exe", @"C:\p.exe", null, null));
+                Assert.Throws<ArgumentNullException>(() => Updater.BuildUpdateArguments(null, null));
+                Assert.Throws<ArgumentException>(() => Updater.GetUniqueUpdateTempPath(""));
+                Assert.IsTrue(Updater.GetUniqueUpdateTempPath("a.exe", string.Empty).StartsWith(Path.GetTempPath(), StringComparison.OrdinalIgnoreCase));
 
-                var cleanedArgs = Updater.BuildUpdateArguments(
-                    "WinMemoryCleaner.exe",
-                    @"C:\Temp\WinMemoryCleaner.exe",
-                    @"C:\App\WinMemoryCleaner.exe",
-                    new Version(3, 0, 9, 0),
-                    new[] { "/3.0.8.0", "-3.0.7.0", "\"\"", "/WorkingSet", "a|b" });
-                Assert.IsFalse(cleanedArgs.Contains("3.0.8.0"));
-                Assert.IsFalse(cleanedArgs.Contains("3.0.7.0"));
-                Assert.IsTrue(cleanedArgs.EndsWith(@" /3.0.9.0 /WorkingSet ""a|b"")", StringComparison.Ordinal));
+                var path1 = Updater.GetUniqueUpdateTempPath("WinMemoryCleaner.exe");
+                var path2 = Updater.GetUniqueUpdateTempPath("WinMemoryCleaner.exe");
+
+                Assert.AreNotEqual(path1, path2);
+                Assert.IsTrue(Path.GetFileName(path1).StartsWith("WinMemoryCleaner_", StringComparison.Ordinal));
+                Assert.IsTrue(path1.EndsWith(".exe", StringComparison.OrdinalIgnoreCase));
             }
 
             [Test]
@@ -1232,7 +1229,8 @@ namespace WinMemoryCleaner.Test
 
                     Assert.IsTrue(started);
                     Assert.AreEqual(Constants.App.Repository.LatestExeUri, capturedUri);
-                    Assert.IsTrue(capturedTemp.EndsWith("WinMemoryCleaner.exe", StringComparison.OrdinalIgnoreCase));
+                    Assert.IsTrue(Path.GetFileName(capturedTemp).StartsWith("WinMemoryCleaner_", StringComparison.Ordinal));
+                    Assert.IsTrue(capturedTemp.EndsWith(".exe", StringComparison.OrdinalIgnoreCase));
                     Assert.IsNotNull(capturedState);
 
                     Assert.Throws<FileNotFoundException>(() => Updater.ValidateDownloadedAssembly(tempExe, new Version(3, 0, 9, 0)));
@@ -1246,13 +1244,13 @@ namespace WinMemoryCleaner.Test
                     var trustedCertificate = new X509Certificate2(Convert.FromBase64String(TrustedSignerCertificateBase64));
                     var shutdownCalled = false;
                     var successState = Tuple.Create(tempExe, @"C:\App\WinMemoryCleaner.exe", "WinMemoryCleaner.exe", actualVersion, new[] { "/WorkingSet" });
-                    var downloaded = Updater.ProcessFileDownload(successState, null, false, () => shutdownCalled = true, null, _ => true, _ => trustedCertificate);
+                    var downloaded = Updater.ProcessFileDownload(successState, null, false, () => shutdownCalled = true, null, _ => true, _ => trustedCertificate, (t, p) => true);
 
                     Assert.IsTrue(downloaded);
                     Assert.IsTrue(shutdownCalled);
                     Assert.IsNotNull(Updater.Process);
-                    Assert.AreEqual("cmd", Updater.Process.FileName);
-                    Assert.IsTrue(Updater.Process.CreateNoWindow);
+                    Assert.AreEqual(@"C:\App\WinMemoryCleaner.exe", Updater.Process.FileName);
+                    Assert.IsTrue(Updater.Process.Arguments.StartsWith("/" + actualVersion, StringComparison.Ordinal));
                     Assert.IsFalse(Updater.Process.UseShellExecute);
                 }
                 finally
@@ -1308,6 +1306,57 @@ namespace WinMemoryCleaner.Test
                 {
                     Updater.ResetState();
                     Helper.DeleteFile(tempExe);
+                }
+            }
+
+            [Test]
+            public void Updater_ReplaceExecutable_ReplacesTargetWithoutLeavingBackupOrTempFiles()
+            {
+                var target = Path.Combine(Path.GetTempPath(), "wmc_target_" + Guid.NewGuid().ToString("N") + ".exe");
+                var temp = Path.Combine(Path.GetTempPath(), "wmc_temp_" + Guid.NewGuid().ToString("N") + ".exe");
+
+                try
+                {
+                    File.WriteAllText(target, "old");
+                    File.WriteAllText(temp, "new");
+
+                    Assert.IsTrue(Updater.ReplaceExecutable(temp, target));
+                    Assert.AreEqual("new", File.ReadAllText(target));
+                    Assert.IsFalse(File.Exists(temp));
+                    Assert.AreEqual(0, Directory.GetFiles(Path.GetTempPath(), Path.GetFileName(target) + ".old.*").Length);
+                }
+                finally
+                {
+                    Helper.DeleteFile(target);
+                    Helper.DeleteFile(temp);
+                }
+            }
+
+            [Test]
+            public void Updater_PrepareUpdateTransition_RollsBackOnReplacementFailure()
+            {
+                var temp = Path.Combine(Path.GetTempPath(), "wmc_transition_" + Guid.NewGuid().ToString("N") + ".exe");
+                var shutdownCalled = false;
+
+                try
+                {
+                    File.WriteAllText(temp, "new");
+
+                    Assert.IsFalse(Updater.PrepareUpdateTransition(temp, "relative.exe", new Version(3, 0, 9, 0), null, () => shutdownCalled = true, (t, p) => true));
+                    Assert.IsFalse(shutdownCalled);
+                    Assert.IsNull(Updater.Process);
+                    Assert.IsFalse(File.Exists(temp));
+
+                    File.WriteAllText(temp, "new");
+                    Assert.IsFalse(Updater.PrepareUpdateTransition(temp, @"C:\App\WinMemoryCleaner.exe", new Version(3, 0, 9, 0), null, () => shutdownCalled = true, (t, p) => false));
+                    Assert.IsFalse(shutdownCalled);
+                    Assert.IsNull(Updater.Process);
+                    Assert.IsFalse(File.Exists(temp));
+                }
+                finally
+                {
+                    Updater.ResetState();
+                    Helper.DeleteFile(temp);
                 }
             }
         }
