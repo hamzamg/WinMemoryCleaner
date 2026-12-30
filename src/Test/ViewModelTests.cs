@@ -1155,6 +1155,44 @@ namespace WinMemoryCleaner.Test
             }
 
             [Test]
+            public void MainViewModel_HotkeyConflict_WarnsWithoutBlockingOrDisablingUseHotkey()
+            {
+                var originalUseHotkey = Settings.UseHotkey;
+                var originalKey = Settings.OptimizationKey;
+                var originalModifiers = Settings.OptimizationModifiers;
+
+                try
+                {
+                    Settings.UseHotkey = false;
+
+                    using (var hotkey = new FakeHotkeyService { RegisterResult = false })
+                    using (var notification = new FakeNotificationService())
+                    using (var vm = new MainViewModel(hotkey, new FakeMemoryService(), notification, new FakeOperatingSystemService()))
+                    {
+                        var registerCallsBefore = hotkey.RegisterCalls;
+
+                        vm.UseHotkey = true;
+                        vm.OptimizationKey = Key.M;
+
+                        Assert.IsFalse(vm.IsOptimizationKeyValid);
+                        Assert.IsTrue(Settings.UseHotkey);
+                        Assert.AreEqual(Key.M, Settings.OptimizationKey);
+                        Assert.IsTrue(hotkey.RegisterCalls > registerCallsBefore);
+                        Assert.IsNotNull(notification.LastNotificationMessage);
+                        Assert.IsFalse(string.IsNullOrEmpty(notification.LastNotificationMessage));
+                        Assert.IsFalse(vm.IsOptimizationRunning);
+                    }
+                }
+                finally
+                {
+                    Settings.UseHotkey = originalUseHotkey;
+                    Settings.OptimizationKey = originalKey;
+                    Settings.OptimizationModifiers = originalModifiers;
+                    Settings.Save();
+                }
+            }
+
+            [Test]
             public void MainViewModel_ResetSettingsCommand_ResetsAndUpdatesNotificationService()
             {
                 var origAreas = Settings.MemoryAreas;

@@ -15,6 +15,8 @@ using System.Runtime.InteropServices;
 using System.Runtime.Serialization;
 using System.Security.Cryptography.X509Certificates;
 using System.Threading;
+using System.Windows.Forms;
+using System.Windows.Input;
 
 namespace WinMemoryCleaner.Test
 {
@@ -1508,6 +1510,130 @@ namespace WinMemoryCleaner.Test
                 Assert.Throws<ArgumentException>(() => App.QuoteSchtasksArgument("a\r\nb"));
                 Assert.IsTrue(App.IsValidUserSid("S-1-5-21-1-2-3-1001"));
                 Assert.IsFalse(App.IsValidUserSid("<script>"));
+            }
+
+            [Test]
+            public void App_ReleaseMemory_DisposesCurrentProcessHandleWithoutBlockingFinalizerWait()
+            {
+                Assert.DoesNotThrow(() => App.ReleaseMemory());
+
+                var calls = GetCalledMethodNames(typeof(App).GetMethod("ReleaseMemory", BindingFlags.Public | BindingFlags.Static));
+
+                CollectionAssert.Contains(calls, "Dispose");
+                CollectionAssert.DoesNotContain(calls, "WaitForPendingFinalizers");
+            }
+
+            [Test]
+            public void App_OnNotifyIconClick_MiddleClickRoutingHonorsOptInFlag()
+            {
+                var originalOptIn = Settings.TrayIconOptimizeOnMiddleMouseClick;
+                var instancesField = typeof(DependencyInjection).GetField("_singletonInstances", BindingFlags.NonPublic | BindingFlags.Static);
+                var instances = (System.Collections.IDictionary)instancesField.GetValue(null);
+                var hadExisting = instances.Contains(typeof(MainViewModel));
+                var existing = hadExisting ? instances[typeof(MainViewModel)] : null;
+                var command = new RecordingCommand { CanExecuteValue = true };
+                var viewModel = (MainViewModel)FormatterServices.GetUninitializedObject(typeof(MainViewModel));
+
+                typeof(MainViewModel).GetProperty("OptimizeCommand").SetValue(viewModel, command, null);
+
+                try
+                {
+                    var app = (App)FormatterServices.GetUninitializedObject(typeof(App));
+                    var click = typeof(App).GetMethod("OnNotifyIconClick", BindingFlags.Instance | BindingFlags.NonPublic);
+                    var middle = new System.Windows.Forms.MouseEventArgs(MouseButtons.Middle, 1, 0, 0, 0);
+                    var left = new System.Windows.Forms.MouseEventArgs(MouseButtons.Left, 1, 0, 0, 0);
+
+                    instances[typeof(MainViewModel)] = viewModel;
+
+                    Settings.TrayIconOptimizeOnMiddleMouseClick = false;
+                    click.Invoke(app, new object[] { null, middle });
+                    Assert.AreEqual(0, command.ExecuteCalls);
+
+                    Settings.TrayIconOptimizeOnMiddleMouseClick = true;
+                    click.Invoke(app, new object[] { null, middle });
+                    Assert.AreEqual(1, command.ExecuteCalls);
+
+                    command.CanExecuteValue = false;
+                    click.Invoke(app, new object[] { null, middle });
+                    Assert.AreEqual(1, command.ExecuteCalls);
+
+                    command.CanExecuteValue = true;
+                    click.Invoke(app, new object[] { null, left });
+                    Assert.AreEqual(1, command.ExecuteCalls);
+                }
+                finally
+                {
+                    Settings.TrayIconOptimizeOnMiddleMouseClick = originalOptIn;
+
+                    if (hadExisting)
+                    {
+                        instances[typeof(MainViewModel)] = existing;
+                    }
+                    else
+                    {
+                        instances.Remove(typeof(MainViewModel));
+                    }
+                }
+            }
+
+            private static List<string> GetCalledMethodNames(MethodBase method)
+            {
+                var names = new List<string>();
+                var body = method.GetMethodBody();
+
+                if (body == null)
+                {
+                    return names;
+                }
+
+                var il = body.GetILAsByteArray();
+
+                for (var i = 0; i + 4 < il.Length; i++)
+                {
+                    if (il[i] != 0x28 && il[i] != 0x6F)
+                    {
+                        continue;
+                    }
+
+                    try
+                    {
+                        var called = method.Module.ResolveMethod(BitConverter.ToInt32(il, i + 1));
+
+                        if (called != null)
+                        {
+                            names.Add(called.Name);
+                        }
+                    }
+                    catch (ArgumentException)
+                    {
+                    }
+                }
+
+                return names;
+            }
+
+            private sealed class RecordingCommand : ICommand
+            {
+                public event EventHandler CanExecuteChanged
+                {
+                    add { }
+                    remove { }
+                }
+
+                public bool CanExecuteValue { get; set; }
+                public int CanExecuteCalls { get; private set; }
+                public int ExecuteCalls { get; private set; }
+
+                public bool CanExecute(object parameter)
+                {
+                    CanExecuteCalls++;
+                    return CanExecuteValue;
+                }
+
+                public void Execute(object parameter)
+                {
+                    ExecuteCalls++;
+                }
             }
 
             [Test]
