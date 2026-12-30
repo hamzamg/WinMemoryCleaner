@@ -14,6 +14,7 @@ using System.Security;
 using System.Security.Principal;
 using System.ServiceProcess;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows;
 using System.Windows.Forms;
@@ -712,6 +713,115 @@ namespace WinMemoryCleaner
             }
         }
 
+        internal static string BuildStartupTaskXml(string executablePath, string userSid, string author, DateTime creationTime)
+        {
+            if (string.IsNullOrWhiteSpace(executablePath))
+            {
+                throw new ArgumentException("Executable path cannot be null or empty.", "executablePath");
+            }
+
+            var principalId = IsValidUserSid(userSid) ? userSid : SecurityElement.Escape(Environment.UserName);
+            var command = SecurityElement.Escape(QuoteSchtasksArgument(executablePath));
+            var safeAuthor = SecurityElement.Escape(author ?? string.Empty);
+
+            return string.Format
+            (
+                CultureInfo.InvariantCulture,
+                @"<?xml version=""1.0"" encoding=""UTF-16""?>
+<Task version=""1.2"" xmlns=""http://schemas.microsoft.com/windows/2004/02/mit/task"">
+    <RegistrationInfo>
+        <Author>{3}</Author>
+        <Description>Runs {0} at logon.</Description>
+        <Date>{4}</Date>
+    </RegistrationInfo>
+    <Triggers>
+        <LogonTrigger>
+            <Enabled>true</Enabled>
+        </LogonTrigger>
+    </Triggers>
+    <Principals>
+        <Principal id=""Author"">
+            <UserId>{2}</UserId>
+            <LogonType>InteractiveToken</LogonType>
+            <RunLevel>HighestAvailable</RunLevel>
+        </Principal>
+    </Principals>
+    <Settings>
+        <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+        <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+        <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+        <AllowHardTerminate>true</AllowHardTerminate>
+        <StartWhenAvailable>true</StartWhenAvailable>
+        <RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable>
+        <IdleSettings>
+            <WaitTimeout>PT10M</WaitTimeout>
+            <StopOnIdleEnd>false</StopOnIdleEnd>
+            <RestartOnIdle>false</RestartOnIdle>
+        </IdleSettings>
+        <AllowStartOnDemand>true</AllowStartOnDemand>
+        <Enabled>true</Enabled>
+        <Hidden>false</Hidden>
+        <RunOnlyIfIdle>false</RunOnlyIfIdle>
+        <WakeToRun>false</WakeToRun>
+        <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
+        <Priority>7</Priority>
+    </Settings>
+    <Actions Context=""Author"">
+        <Exec>
+            <Command>{1}</Command>
+        </Exec>
+    </Actions>
+</Task>",
+                SecurityElement.Escape(Constants.App.Title),
+                command,
+                principalId,
+                safeAuthor,
+                creationTime.ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture)
+            );
+        }
+
+        internal static string BuildFallbackStartupArguments(string title, string executablePath, string user)
+        {
+            return string.Format
+            (
+                CultureInfo.InvariantCulture,
+                "/CREATE /F /SC ONLOGON /RL HIGHEST /TN {0} /TR {1} /RU {2}",
+                QuoteSchtasksArgument(title),
+                QuoteSchtasksArgument(QuoteSchtasksArgument(executablePath)),
+                QuoteSchtasksArgument(user)
+            );
+        }
+
+        internal static string BuildXmlStartupArguments(string title, string xmlPath)
+        {
+            return string.Format(CultureInfo.InvariantCulture, "/CREATE /F /TN {0} /XML {1}", QuoteSchtasksArgument(title), QuoteSchtasksArgument(xmlPath));
+        }
+
+        internal static string BuildDeleteStartupArguments(string title)
+        {
+            return string.Format(CultureInfo.InvariantCulture, "/DELETE /F /TN {0}", QuoteSchtasksArgument(title));
+        }
+
+        internal static bool IsValidUserSid(string value)
+        {
+            return !string.IsNullOrWhiteSpace(value) && Regex.IsMatch(value, @"^S-1-[0-9]+(-[0-9]+)+$", RegexOptions.CultureInvariant);
+        }
+
+        internal static string QuoteSchtasksArgument(string value)
+        {
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                throw new ArgumentException("Argument cannot be null or empty.", "value");
+            }
+
+            if (value.IndexOfAny(new[] { '\r', '\n', '\0' }) >= 0)
+            {
+                throw new ArgumentException("Argument contains invalid control characters.", "value");
+            }
+
+            return "\"" + value.Replace("\"", "\\\"") + "\"";
+        }
+
         public static void RunOnStartup(bool enable)
         {
             try
@@ -732,62 +842,8 @@ namespace WinMemoryCleaner
                         {
                             userSid = identity != null && identity.User != null ? identity.User.Value : string.Empty;
                         }
-
-                        var taskXml = string.Format
-                        (
-                            CultureInfo.InvariantCulture,
-                            @"<?xml version=""1.0"" encoding=""UTF-16""?>
-                            <Task version=""1.2""
-	                            xmlns=""http://schemas.microsoft.com/windows/2004/02/mit/task"">
-	                            <RegistrationInfo>
-		                            <Author>{3}</Author>
-		                            <Description>Runs {0} at logon.</Description>
-		                            <Date>{4}</Date>
-	                            </RegistrationInfo>
-	                            <Triggers>
-		                            <LogonTrigger>
-			                            <Enabled>true</Enabled>
-		                            </LogonTrigger>
-	                            </Triggers>
-	                            <Principals>
-		                            <Principal id=""Author"">
-			                            <UserId>{2}</UserId>
-			                            <LogonType>InteractiveToken</LogonType>
-			                            <RunLevel>HighestAvailable</RunLevel>
-		                            </Principal>
-	                            </Principals>
-	                            <Settings>
-		                            <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
-		                            <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
-		                            <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
-		                            <AllowHardTerminate>true</AllowHardTerminate>
-		                            <StartWhenAvailable>true</StartWhenAvailable>
-		                            <RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable>
-		                            <IdleSettings>
-			                            <WaitTimeout>PT10M</WaitTimeout>
-			                            <StopOnIdleEnd>false</StopOnIdleEnd>
-			                            <RestartOnIdle>false</RestartOnIdle>
-		                            </IdleSettings>
-		                            <AllowStartOnDemand>true</AllowStartOnDemand>
-		                            <Enabled>true</Enabled>
-		                            <Hidden>false</Hidden>
-		                            <RunOnlyIfIdle>false</RunOnlyIfIdle>
-		                            <WakeToRun>false</WakeToRun>
-		                            <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
-		                            <Priority>7</Priority>
-	                            </Settings>
-	                            <Actions Context=""Author"">
-		                            <Exec>
-			                            <Command>""{1}""</Command>
-		                            </Exec>
-	                            </Actions>
-                            </Task>",
-                            SecurityElement.Escape(Constants.App.Title),
-                            SecurityElement.Escape(Path),
-                            userSid,
-                            SecurityElement.Escape(string.Format(CultureInfo.InvariantCulture, "WMC {0} ({1})", string.Format(Localizer.Culture, Constants.App.VersionFormat, Version.Major, Version.Minor, Version.Build), Environment.UserName)),
-                            DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture)
-                        );
+                        var author = string.Format(CultureInfo.InvariantCulture, "WMC {0} ({1})", string.Format(Localizer.Culture, Constants.App.VersionFormat, Version.Major, Version.Minor, Version.Build), Environment.UserName);
+                        var taskXml = BuildStartupTaskXml(Path, userSid, author, DateTime.Now);
 
                         tempXmlFile = System.IO.Path.GetTempFileName();
 
@@ -795,7 +851,7 @@ namespace WinMemoryCleaner
 
                         var createResult = operatingSystemService.Run(new ProcessStartInfo("schtasks")
                         {
-                            Arguments = string.Format(CultureInfo.InvariantCulture, @"/CREATE /F /TN ""{0}"" /XML ""{1}""", Constants.App.Title, tempXmlFile),
+                            Arguments = BuildXmlStartupArguments(Constants.App.Title, tempXmlFile),
                             CreateNoWindow = true,
                             UseShellExecute = false,
                             WindowStyle = ProcessWindowStyle.Hidden,
@@ -829,7 +885,7 @@ namespace WinMemoryCleaner
 
                         var fallbackResult = operatingSystemService.Run(new ProcessStartInfo("schtasks")
                         {
-                            Arguments = string.Format(CultureInfo.InvariantCulture, @"/CREATE /F /SC ONLOGON /TN ""{0}"" /TR ""{1}"" /RU ""{2}""", Constants.App.Title, Path, Environment.UserName),
+                            Arguments = BuildFallbackStartupArguments(Constants.App.Title, Path, Environment.UserName),
                             CreateNoWindow = true,
                             UseShellExecute = false,
                             WindowStyle = ProcessWindowStyle.Hidden,
@@ -846,7 +902,7 @@ namespace WinMemoryCleaner
                 {
                     operatingSystemService.Run(new ProcessStartInfo("schtasks")
                     {
-                        Arguments = string.Format(CultureInfo.InvariantCulture, @"/DELETE /F /TN ""{0}""", Constants.App.Title),
+                        Arguments = BuildDeleteStartupArguments(Constants.App.Title),
                         CreateNoWindow = true,
                         UseShellExecute = false,
                         WindowStyle = ProcessWindowStyle.Hidden

@@ -1459,6 +1459,58 @@ namespace WinMemoryCleaner.Test
             }
 
             [Test]
+            public void App_BuildStartupTaskXml_EscapesNonAsciiSpacesAndBatteryConditions()
+            {
+                const string path = @"C:\Program Files\Üser & Apps\WinMemory Cleaner.exe";
+                const string sid = "S-1-5-21-123-456-789-1001";
+                var xml = App.BuildStartupTaskXml(path, sid, "WMC & <Author>", new DateTime(2026, 12, 30, 12, 0, 0));
+
+                var settings = new System.Xml.XmlReaderSettings
+                {
+                    DtdProcessing = System.Xml.DtdProcessing.Prohibit,
+                    XmlResolver = null
+                };
+                var document = new System.Xml.XmlDocument { XmlResolver = null };
+
+                using (var reader = System.Xml.XmlReader.Create(new StringReader(xml), settings))
+                {
+                    document.Load(reader);
+                }
+
+                Assert.AreEqual("\"" + path + "\"", document.SelectSingleNode("/*[local-name()='Task']/*[local-name()='Actions']/*[local-name()='Exec']/*[local-name()='Command']").InnerText);
+                Assert.AreEqual(sid, document.SelectSingleNode("/*[local-name()='Task']/*[local-name()='Principals']/*[local-name()='Principal']/*[local-name()='UserId']").InnerText);
+                Assert.AreEqual("HighestAvailable", document.SelectSingleNode("/*[local-name()='Task']/*[local-name()='Principals']/*[local-name()='Principal']/*[local-name()='RunLevel']").InnerText);
+                Assert.AreEqual("false", document.SelectSingleNode("/*[local-name()='Task']/*[local-name()='Settings']/*[local-name()='DisallowStartIfOnBatteries']").InnerText);
+                Assert.AreEqual("false", document.SelectSingleNode("/*[local-name()='Task']/*[local-name()='Settings']/*[local-name()='StopIfGoingOnBatteries']").InnerText);
+                Assert.AreEqual("WMC & <Author>", document.SelectSingleNode("/*[local-name()='Task']/*[local-name()='RegistrationInfo']/*[local-name()='Author']").InnerText);
+                Assert.IsTrue(App.IsStartupTaskCommandValid(xml, path));
+
+                var invalidSidXml = App.BuildStartupTaskXml(path, "<invalid>", "Author", new DateTime(2026, 12, 30));
+                Assert.IsFalse(invalidSidXml.Contains("<UserId><invalid></UserId>"));
+                Assert.Throws<ArgumentException>(() => App.BuildStartupTaskXml("", sid, "Author", new DateTime(2026, 12, 30)));
+            }
+
+            [Test]
+            public void App_BuildSchtasksArguments_EscapesFallbackXmlAndDeleteArguments()
+            {
+                const string path = @"C:\Program Files\Üser & Apps\WinMemory Cleaner.exe";
+                var fallback = App.BuildFallbackStartupArguments(Constants.App.Title, path, @"DOMAIN\Üser & Co");
+                var xmlArgs = App.BuildXmlStartupArguments(Constants.App.Title, @"C:\Temp\task & ü.xml");
+                var deleteArgs = App.BuildDeleteStartupArguments(Constants.App.Title);
+
+                Assert.IsTrue(fallback.Contains("/RL HIGHEST"));
+                Assert.IsTrue(fallback.Contains("/TR \"\\\"" + path + "\\\"\""));
+                Assert.IsTrue(fallback.Contains("/RU \"DOMAIN\\Üser & Co\""));
+                Assert.AreEqual("/CREATE /F /TN \"Windows Memory Cleaner\" /XML \"C:\\Temp\\task & ü.xml\"", xmlArgs);
+                Assert.AreEqual("/DELETE /F /TN \"Windows Memory Cleaner\"", deleteArgs);
+                Assert.AreEqual("\"a\\\"b\"", App.QuoteSchtasksArgument("a\"b"));
+                Assert.Throws<ArgumentException>(() => App.QuoteSchtasksArgument(null));
+                Assert.Throws<ArgumentException>(() => App.QuoteSchtasksArgument("a\r\nb"));
+                Assert.IsTrue(App.IsValidUserSid("S-1-5-21-1-2-3-1001"));
+                Assert.IsFalse(App.IsValidUserSid("<script>"));
+            }
+
+            [Test]
             public void App_GetStartupTaskCommand_HandlesQuotedEscapedAndMalformedXml()
             {
                 const string expected = @"C:\Program Files\WinMemory Cleaner\WinMemoryCleaner.exe";
