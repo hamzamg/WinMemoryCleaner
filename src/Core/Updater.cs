@@ -9,6 +9,9 @@ using System.Globalization;
 using System.IO;
 using System.Net;
 using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Text.RegularExpressions;
 
 namespace WinMemoryCleaner
@@ -17,6 +20,7 @@ namespace WinMemoryCleaner
     {
         private const long MinDownloadedFileSizeBytes = 10240;
         private const long MaxDownloadedFileSizeBytes = 52428800;
+        private static readonly Guid WinTrustActionGenericVerifyV2 = new Guid("00AAC56B-CD44-11D0-8CC2-00C04FC295EE");
 
         private static readonly object _syncLock = new object();
         private static readonly System.OperatingSystem _operatingSystem = Environment.OSVersion;
@@ -165,7 +169,12 @@ namespace WinMemoryCleaner
             );
         }
 
-        internal static void ValidateDownloadedAssembly(string filePath, Version expectedVersion, Func<string, Version> assemblyVersionReader = null)
+        internal static void ValidateDownloadedAssembly(
+            string filePath,
+            Version expectedVersion,
+            Func<string, Version> assemblyVersionReader = null,
+            Func<string, bool> trustVerifier = null,
+            Func<string, X509Certificate2> signerCertificateReader = null)
         {
             if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
             {
@@ -176,6 +185,8 @@ namespace WinMemoryCleaner
             {
                 throw new ArgumentNullException("expectedVersion");
             }
+
+            VerifyDownloadedAssemblySignature(filePath, trustVerifier, signerCertificateReader);
 
             // Verify file size is reasonable (> 10KB, < 50MB)
             var fileInfo = new FileInfo(filePath);
@@ -196,7 +207,128 @@ namespace WinMemoryCleaner
             }
         }
 
-        internal static bool ProcessFileDownload(object userState, Exception error, bool cancelled, Action shutdownAction = null, Func<string, Version> assemblyVersionReader = null)
+        internal static void VerifyDownloadedAssemblySignature(
+            string filePath,
+            Func<string, bool> trustVerifier = null,
+            Func<string, X509Certificate2> signerCertificateReader = null)
+        {
+            if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
+            {
+                throw new FileNotFoundException("Downloaded file does not exist.", filePath);
+            }
+
+            var isTrusted = trustVerifier != null
+                ? trustVerifier(filePath)
+                : VerifyWinTrustSignature(filePath);
+
+            if (!isTrusted)
+            {
+                throw new InvalidDataException("Downloaded assembly does not have a valid trusted Authenticode signature.");
+            }
+
+            X509Certificate2 certificate;
+
+            try
+            {
+                certificate = signerCertificateReader != null
+                    ? signerCertificateReader(filePath)
+                    : new X509Certificate2(filePath);
+            }
+            catch (CryptographicException ex)
+            {
+                throw new InvalidDataException("Downloaded assembly signer certificate could not be read.", ex);
+            }
+
+            try
+            {
+                if (certificate == null || !string.Equals(certificate.Subject, Constants.App.SignerSubject, StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new InvalidDataException("Downloaded assembly signature is not from the official SignPath Foundation signer.");
+                }
+
+                var hasCodeSigningEku = false;
+
+                foreach (X509Extension extension in certificate.Extensions)
+                {
+                    var enhancedKeyUsage = extension as X509EnhancedKeyUsageExtension;
+
+                    if (enhancedKeyUsage == null)
+                    {
+                        continue;
+                    }
+
+                    foreach (var eku in enhancedKeyUsage.EnhancedKeyUsages)
+                    {
+                        if (string.Equals(eku.Value, Constants.App.CodeSigningEku, StringComparison.Ordinal))
+                        {
+                            hasCodeSigningEku = true;
+                            break;
+                        }
+                    }
+                }
+
+                if (!hasCodeSigningEku)
+                {
+                    throw new InvalidDataException("Downloaded assembly signer certificate lacks the Code Signing EKU.");
+                }
+            }
+            finally
+            {
+                if (certificate != null)
+                {
+                    certificate.Reset();
+                }
+            }
+        }
+
+        private static bool VerifyWinTrustSignature(string filePath)
+        {
+            var actionId = WinTrustActionGenericVerifyV2;
+            var fileInfo = new NativeMethods.WinTrustFileInfo
+            {
+                cbStruct = (uint)Marshal.SizeOf(typeof(NativeMethods.WinTrustFileInfo)),
+                pcwszFilePath = filePath
+            };
+
+            var fileInfoPtr = Marshal.AllocHGlobal(Marshal.SizeOf(typeof(NativeMethods.WinTrustFileInfo)));
+            var data = new NativeMethods.WinTrustData
+            {
+                cbStruct = (uint)Marshal.SizeOf(typeof(NativeMethods.WinTrustData)),
+                dwUIChoice = 2,
+                fdwRevocationChecks = 1,
+                dwUnionChoice = 1,
+                dwStateAction = 1
+            };
+
+            try
+            {
+                Marshal.StructureToPtr(fileInfo, fileInfoPtr, false);
+                data.pFile = fileInfoPtr;
+
+                return NativeMethods.WinVerifyTrust(IntPtr.Zero, ref actionId, ref data) == 0;
+            }
+            finally
+            {
+                data.dwStateAction = 2;
+                var closeResult = NativeMethods.WinVerifyTrust(IntPtr.Zero, ref actionId, ref data);
+
+                if (closeResult != 0)
+                {
+                    Logger.Debug("WinVerifyTrust cleanup returned " + closeResult.ToString(CultureInfo.InvariantCulture));
+                }
+
+                Marshal.FreeHGlobal(fileInfoPtr);
+            }
+        }
+
+        internal static bool ProcessFileDownload(
+            object userState,
+            Exception error,
+            bool cancelled,
+            Action shutdownAction = null,
+            Func<string, Version> assemblyVersionReader = null,
+            Func<string, bool> trustVerifier = null,
+            Func<string, X509Certificate2> signerCertificateReader = null)
         {
             string temp = null;
 
@@ -235,7 +367,7 @@ namespace WinMemoryCleaner
                 var newestVersion = updateInfo.Item4;
                 var args = updateInfo.Item5;
 
-                ValidateDownloadedAssembly(temp, newestVersion, assemblyVersionReader);
+                ValidateDownloadedAssembly(temp, newestVersion, assemblyVersionReader, trustVerifier, signerCertificateReader);
 
                 var arguments = BuildUpdateArguments(exe, temp, path, newestVersion, args);
 

@@ -12,6 +12,7 @@ using System.IO;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Runtime.Serialization;
+using System.Security.Cryptography.X509Certificates;
 
 namespace WinMemoryCleaner.Test
 {
@@ -829,6 +830,51 @@ namespace WinMemoryCleaner.Test
 
         public sealed class HelperTests
         {
+            private const string TrustedSignerCertificateBase64 =
+                "MIIDfTCCAmWgAwIBAgIUXCP7O0pTTE1lX/q45MOMJwTG/qcwDQYJKoZIhvcNAQELBQAwbDELMAkGA1UEBhMCVVMxETAP" +
+                "BgNVBAgMCERlbGF3YXJlMQ4wDAYDVQQHDAVMZXdlczEcMBoGA1UECgwTU2lnblBhdGggRm91bmRhdGlvbjEcMBoGA1UE" +
+                "AwwTU2lnblBhdGggRm91bmRhdGlvbjAeFw0yNjEyMjkyMDIxMzhaFw0yODEyMjgyMDIxMzhaMGwxCzAJBgNVBAYTAlVT" +
+                "MREwDwYDVQQIDAhEZWxhd2FyZTEOMAwGA1UEBwwFTGV3ZXMxHDAaBgNVBAoME1NpZ25QYXRoIEZvdW5kYXRpb24xHDAa" +
+                "BgNVBAMME1NpZ25QYXRoIEZvdW5kYXRpb24wggEiMA0GCSqGSIb3DQEBAQUAA4IBDwAwggEKAoIBAQCIoljfkvWNuk5m" +
+                "30ucCcz1m4ze4jypjipGkEIxisy++BywnuW0L6mpOEZN7OGHQLMS76j/COqNqHnD48uvNHO3bdgW6sTBpEFyKTjdxXd" +
+                "IFcB7ktfQf3spn9fyUfF/YotxrZ7ROmLreXKtuaPYI7FTxDpoBvaqK5n/EzvXeKZGkarOUlfIkI0DwjUa/IK5XCMV6i" +
+                "KtmQW1xgYDe/9G7tkOKIgqNGkufb/cw49TJP+EwED6TmxLenJd99UKVG+se4REDHwsTgfZA77xfKFUb07TdRH6modxWL" +
+                "Io+HkaxPZ3lc+wUdCBVhBSnOxFr1EdZrwqm2EdcwCLjpP6GLQscszlAgMBAAGjFzAVMBMGA1UdJQQMMAoGCCsGAQUFBw" +
+                "MDMA0GCSqGSIb3DQEBCwUAA4IBAQBrEUDKiUGBbBUE/2qCZPC3tGTpis2Wwt8Pt+NvH8TYp8z2hmgS8Yjc0wQY/ARfPP" +
+                "4ZekADNhEl1ThJiliia9i+74LpZgSO7G41kAxe950kYK9A2iH4gdImC1A/CRR89N4Au16/VbJ/ElM/edHkKsvStE134j" +
+                "/0chs5OA8QyQ/SsBnjvZig0ecV70zke4EdjGsyE71dzhM9fJJYPeYHjnJBwK/QiC1Tis87iBkmJ0nF532et3gQ/+HuqS" +
+                "Q9Dek+28JR5KfWpe9gOMFMW6SVR2HwuzCAFdSfm0raerooF1KCNLnoZO/WeG7s6fZN96KVhNgOkCw00i83rUe5omnk8P" +
+                "Xd";
+
+            private const string WrongSignerCertificateBase64 =
+                "MIIDHTCCAgWgAwIBAgIUZ2DZxnAW0GIOeA/MevMH/zXHlwMwDQYJKoZIhvcNAQELBQAwPDELMAkGA1UEBhMCVVMxEjAQ" +
+                "BgNVBAoMCVVudHJ1c3RlZDEZMBcGA1UEAwwQVW50cnVzdGVkIFNpZ25lcjAeFw0yNjEyMjkyMDIxNDVaFw0yODEyMjgy" +
+                "MDIxNDVaMDwxCzAJBgNVBAYTAlVTMRIwEAYDVQQKDAlVbnRydXN0ZWQxGTAXBgNVBAMMEFVudHJ1c3RlZCBTaWduZXIw" +
+                "ggEiMA0GCSqGSIb3DQEBAQUAA4IBDwAwggEKAoIBAQCkWLreKEb7ELS3O+2iBi/i67I3KhsDxg1gqB3sRqMpMSBQLK+Q" +
+                "KxTo7qC1XqINXmiSZcx7NHkmB69f3XENvoyGgLsf8sXK8NVTHvxzCPMImmpkVA/b1Kz5Ct0j0nyCdgKFaAva54WPXrM" +
+                "7xiChqs1P2MmdphcP/Ya3RV1DSNjM5s8p+NOIomyAfTUfA4k76CfQWwxsZFScFhJdz0ISC3+Rqf8y4SDa4jUA1x9Lm00" +
+                "/t0q4j1JiYxIs4ddtJSHPtE9cyB6EIuNkfuBs4VWzLZLUaCX0aipFaqdeR4b/OQZb9KMesZWFiGrqW88TxRyjJqnQUkY" +
+                "5ePZyPwjGl/AJRhQpAgMBAAGjFzAVMBMGA1UdJQQMMAoGCCsGAQUFBwMDMA0GCSqGSIb3DQEBCwUAA4IBAQB4mxCCjLp5" +
+                "qdJXoKk34zibTIaD0bgQmsVjyIchyFw0KSDiIzDScEzKgAmJQI8kS/qiemfZPFe2Kg6yXuRpjM83lIDo23TLMJ+SH01m" +
+                "bnCnZZvqoRBmwuPkz04GSspVyxpvyYF1VNLwKPeqGtuZxdUc698KxjmfOsS4+W60bNKokN4p8hcS8Sx3nHVu9Xt7C57a" +
+                "WBYIweW46P8ymcq0CsJdaOvLGL5+xKhG6/P+rMJ4jm8IdkrV+SbcNIVLSPoKNQuDtKT94QIaljJOtCOWBxZnFA7T9k+oL" +
+                "g7WR4MrcKxtVY5BSaDpl8rnXNxWKjBsA/n8yChUys+3zZtZy3dNjAbB";
+
+            private const string NoEkuSignerCertificateBase64 =
+                "MIIDczCCAlugAwIBAgIUC6eI7l3irdsEV5JBNJa8qVtjDW0wDQYJKoZIhvcNAQELBQAwbDELMAkGA1UEBhMCVVMxETAP" +
+                "BgNVBAgMCERlbGF3YXJlMQ4wDAYDVQQHDAVMZXdlczEcMBoGA1UECgwTU2lnblBhdGggRm91bmRhdGlvbjEcMBoGA1UE" +
+                "AwwTU2lnblBhdGggRm91bmRhdGlvbjAeFw0yNjEyMjkyMDIxNDZaFw0yODEyMjgyMDIxNDZaMGwxCzAJBgNVBAYTAlVT" +
+                "MREwDwYDVQQIDAhEZWxhd2FyZTEOMAwGA1UEBwwFTGV3ZXMxHDAaBgNVBAoME1NpZ25QYXRoIEZvdW5kYXRpb24xHDAa" +
+                "BgNVBAMME1NpZ25QYXRoIEZvdW5kYXRpb24wggEiMA0GCSqGSIb3DQEBAQUAA4IBDwAwggEKAoIBAQDHp5qREJiNo+yp" +
+                "uddY73GCi/OPj/r1K3mdo2i+Sj1ukVMXtJizatBVbrzX0aUbUIkJInIeamooU1i2ZoWblwtoRZ3XdZIV8DL8Dz7awsby2" +
+                "QJI6VGL3PGuVLJabYQgU53ndzwNRHy5psSpjtEwh5hxquo9abBG0AF8oWs9NzddXnl61mUDRQ2uHnp1QugNKR6/pHPv" +
+                "Mfx3o8Ujv34E0iyDxFy99biG69Ttxh9pxsSo52OvritguI33MTDrdPkd32DmMoIoGafS0dl6b1HC/wS7EvIWnUkBYYGY" +
+                "TYxns5qbLJtQ9h6i++/B4q0hVqFBPt1cfSn/qxzdrNyZBzs82okDAgMBAAGjDTALMAkGA1UdEwQCMAAwDQYJKoZIhvcN" +
+                "AQELBQADggEBAKmTnS3F7hNDmoWHCgCQzmxKa8MGsnZ9zJ4klG+vo3EUrf8Euu/hk+qwWVN3hdTdQrv1nGNlgFZ0HKR6" +
+                "/ugyo/jDI2Fk8k86ykR5vcFG/GQa8ETBGOptEYdFEFWzt/rQLklQ9FvW9KD51FafSGaNpBX0GislnvSaFj1R+E20bM/" +
+                "GDn7WgrfmyH8HntiyGnfCX3wA4Rva/8QDaj56vogFj9owLOrAd7D3ZQWpNfN/RRYHDBLA+v5goe/4B0FJtMeX9Gawiq6+" +
+                "kmLwObiztUi1XuaBmo+7aHeB7iO3MosiHkn/zgq7M7E4tLEehF6eqXwVHrrKvtAkQjEoFt+d3Mdqjxg=";
+
             private string _tempFilePath;
 
             [SetUp]
@@ -1197,9 +1243,10 @@ namespace WinMemoryCleaner.Test
                     Assert.Throws<ArgumentNullException>(() => Updater.ValidateDownloadedAssembly(tempExe, null));
                     Assert.Throws<InvalidDataException>(() => Updater.ValidateDownloadedAssembly(tempExe, actualVersion, _ => null));
 
+                    var trustedCertificate = new X509Certificate2(Convert.FromBase64String(TrustedSignerCertificateBase64));
                     var shutdownCalled = false;
                     var successState = Tuple.Create(tempExe, @"C:\App\WinMemoryCleaner.exe", "WinMemoryCleaner.exe", actualVersion, new[] { "/WorkingSet" });
-                    var downloaded = Updater.ProcessFileDownload(successState, null, false, () => shutdownCalled = true);
+                    var downloaded = Updater.ProcessFileDownload(successState, null, false, () => shutdownCalled = true, null, _ => true, _ => trustedCertificate);
 
                     Assert.IsTrue(downloaded);
                     Assert.IsTrue(shutdownCalled);
@@ -1207,6 +1254,55 @@ namespace WinMemoryCleaner.Test
                     Assert.AreEqual("cmd", Updater.Process.FileName);
                     Assert.IsTrue(Updater.Process.CreateNoWindow);
                     Assert.IsFalse(Updater.Process.UseShellExecute);
+                }
+                finally
+                {
+                    Updater.ResetState();
+                    Helper.DeleteFile(tempExe);
+                }
+            }
+
+            [Test]
+            public void Updater_VerifyDownloadedAssemblySignature_RequiresTrustedSignPathCodeSigningCertificate()
+            {
+                Assert.Throws<FileNotFoundException>(() => Updater.VerifyDownloadedAssemblySignature(_tempFilePath));
+
+                File.WriteAllText(_tempFilePath, "not a signed PE");
+
+                var trusted = new X509Certificate2(Convert.FromBase64String(TrustedSignerCertificateBase64));
+                var wrongSigner = new X509Certificate2(Convert.FromBase64String(WrongSignerCertificateBase64));
+                var noCodeSigningEku = new X509Certificate2(Convert.FromBase64String(NoEkuSignerCertificateBase64));
+
+                Assert.DoesNotThrow(() => Updater.VerifyDownloadedAssemblySignature(_tempFilePath, _ => true, _ => trusted));
+                Assert.Throws<InvalidDataException>(() => Updater.VerifyDownloadedAssemblySignature(_tempFilePath, _ => false, _ => trusted));
+                Assert.Throws<InvalidDataException>(() => Updater.VerifyDownloadedAssemblySignature(_tempFilePath, _ => true, _ => wrongSigner));
+                Assert.Throws<InvalidDataException>(() => Updater.VerifyDownloadedAssemblySignature(_tempFilePath, _ => true, _ => noCodeSigningEku));
+                Assert.Throws<InvalidDataException>(() => Updater.VerifyDownloadedAssemblySignature(_tempFilePath, _ => true, _ => null));
+                Assert.Throws<InvalidDataException>(() => Updater.VerifyDownloadedAssemblySignature(typeof(Updater).Assembly.Location));
+            }
+
+            [Test]
+            public void Updater_ProcessFileDownload_BlocksUnsignedAndWrongSignerUpdatesAndDeletesTempFile()
+            {
+                var tempExe = Path.Combine(Path.GetTempPath(), "wmc_unsigned_" + Guid.NewGuid() + ".exe");
+                var version = AssemblyName.GetAssemblyName(typeof(Updater).Assembly.Location).Version;
+                var state = Tuple.Create(tempExe, @"C:\App\WinMemoryCleaner.exe", "WinMemoryCleaner.exe", version, new string[0]);
+                var shutdownCalled = false;
+
+                try
+                {
+                    File.Copy(typeof(Updater).Assembly.Location, tempExe, true);
+                    Assert.IsFalse(Updater.ProcessFileDownload(state, null, false, () => shutdownCalled = true));
+                    Assert.IsFalse(shutdownCalled);
+                    Assert.IsNull(Updater.Process);
+                    Assert.IsFalse(File.Exists(tempExe));
+
+                    File.Copy(typeof(Updater).Assembly.Location, tempExe, true);
+                    var wrongSigner = new X509Certificate2(Convert.FromBase64String(WrongSignerCertificateBase64));
+                    Assert.IsFalse(Updater.ProcessFileDownload(state, null, false, () => shutdownCalled = true, null, _ => true, _ => wrongSigner));
+                    Assert.IsFalse(shutdownCalled);
+                    Assert.IsNull(Updater.Process);
+                    Assert.IsFalse(File.Exists(tempExe));
                 }
                 finally
                 {
