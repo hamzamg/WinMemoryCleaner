@@ -7,6 +7,7 @@ using System.ComponentModel;
 using System.Linq.Expressions;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using System.Windows.Threading;
 
 namespace WinMemoryCleaner
 {
@@ -17,10 +18,27 @@ namespace WinMemoryCleaner
 
         public void RaisePropertyChanged([CallerMemberName] string propertyName = null)
         {
-            if (PropertyChanged != null)
+            var handler = PropertyChanged;
+
+            if (handler == null)
             {
-                PropertyChanged.Invoke(this, new PropertyChangedEventArgs(propertyName));
+                return;
             }
+
+            var dispatcher = System.Windows.Application.Current != null ? System.Windows.Application.Current.Dispatcher : null;
+
+            if (dispatcher != null && !dispatcher.CheckAccess())
+            {
+                if (dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished)
+                {
+                    return;
+                }
+
+                dispatcher.BeginInvoke(new Action(() => handler(this, new PropertyChangedEventArgs(propertyName))), DispatcherPriority.DataBind);
+                return;
+            }
+
+            handler(this, new PropertyChangedEventArgs(propertyName));
         }
 
         public void RaisePropertyChanged<T>(Expression<Func<T>> expression)

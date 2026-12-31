@@ -295,6 +295,62 @@ namespace WinMemoryCleaner.Test
                 }
             }
 
+            [Test]
+            public void EvaluatePrivilegeResult_RejectsPartialPrivilegeAdjustmentAndNonSuccessErrors()
+            {
+                const int errorNotAllAssigned = 1300; // ERROR_NOT_ALL_ASSIGNED
+
+                Assert.IsTrue(MemoryService.EvaluatePrivilegeResult(true, Constants.Win.SystemErrorCode.ErrorSuccess));
+                Assert.IsFalse(MemoryService.EvaluatePrivilegeResult(true, errorNotAllAssigned));
+                Assert.IsFalse(MemoryService.EvaluatePrivilegeResult(false, Constants.Win.SystemErrorCode.ErrorSuccess));
+                Assert.IsFalse(MemoryService.EvaluatePrivilegeResult(false, errorNotAllAssigned));
+                Assert.IsFalse(MemoryService.EvaluatePrivilegeResult(true, Constants.Win.SystemErrorCode.ErrorAccessDenied));
+            }
+
+            [Test]
+            public void RtlNtStatusToDosError_TranslatesNtStatusAndRoutesNativeFailuresThroughConversion()
+            {
+                const int statusAccessDenied = unchecked((int)0xC0000022);
+                const int statusInvalidParameter = unchecked((int)0xC000000D);
+
+                Assert.AreEqual(Constants.Win.SystemErrorCode.ErrorSuccess, NativeMethods.RtlNtStatusToDosError(Constants.Win.SystemErrorCode.ErrorSuccess));
+                Assert.AreEqual(Constants.Win.SystemErrorCode.ErrorAccessDenied, NativeMethods.RtlNtStatusToDosError(statusAccessDenied));
+                Assert.AreEqual(87, NativeMethods.RtlNtStatusToDosError(statusInvalidParameter)); // ERROR_INVALID_PARAMETER
+
+                var service = new TestableMemoryService(CreateFullOs())
+                {
+                    SetSystemInfoResult = statusAccessDenied
+                };
+
+                service.Optimize(Enums.Memory.Optimization.Reason.Manual, Enums.Memory.Areas.RegistryCache);
+
+                CollectionAssert.Contains(service.ConvertedNtStatuses, statusAccessDenied);
+            }
+
+            [Test]
+            public void PhysicalMemoryThreshold_90And50PercentUsed_MatchStrictFreePercentageBoundary()
+            {
+                const long total = 8589934592L;
+
+                var at90 = new MemoryStats(total / 10, total, 90);
+                var at91 = new MemoryStats(0, total, 91);
+                var at50 = new MemoryStats(total / 2, total, 50);
+                var at51 = new MemoryStats(total / 2 - 1, total, 51);
+
+                Assert.AreEqual(90, at90.Used.Percentage);
+                Assert.AreEqual(10, at90.Free.Percentage);
+                Assert.IsFalse(at90.Free.Percentage < 10);
+                Assert.IsTrue(at91.Free.Percentage < 10);
+
+                Assert.AreEqual(50, at50.Used.Percentage);
+                Assert.AreEqual(50, at50.Free.Percentage);
+                Assert.IsFalse(at50.Free.Percentage < 50);
+                Assert.IsTrue(at51.Free.Percentage < 50);
+
+                Assert.AreEqual(100, at90.Used.Percentage + at90.Free.Percentage);
+                Assert.AreEqual(100, at50.Used.Percentage + at50.Free.Percentage);
+            }
+
             private static OperatingSystem CreateFullOs()
             {
                 return new OperatingSystem

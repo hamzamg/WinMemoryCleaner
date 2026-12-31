@@ -15,11 +15,177 @@ using System.Runtime.InteropServices;
 using System.Runtime.Serialization;
 using System.Security.Cryptography.X509Certificates;
 using System.Threading;
+using System.Windows.Forms;
+using System.Windows.Input;
 
 namespace WinMemoryCleaner.Test
 {
     public static class CoreTests
     {
+        [TestFixture]
+        public class AutoOptimizationPolicyTests
+        {
+            [Test]
+            public void GetTriggerReason_ReturnsNull_WhenNoThresholdsConfigured()
+            {
+                var now = new DateTimeOffset(2026, 12, 31, 12, 0, 0, TimeSpan.Zero);
+
+                var reason = AutoOptimizationPolicy.GetTriggerReason(0, now.AddDays(-30), 0, 0, now.AddDays(-30), now);
+
+                Assert.IsNull(reason);
+            }
+
+            [Test]
+            public void GetTriggerReason_ReturnsNull_WhenIntervalIsJustBelowThreshold()
+            {
+                var now = new DateTimeOffset(2026, 12, 31, 12, 0, 0, TimeSpan.Zero);
+                var last = now.AddHours(-6).AddSeconds(1);
+
+                var reason = AutoOptimizationPolicy.GetTriggerReason(6, last, 0, 100, now.AddDays(-30), now);
+
+                Assert.IsNull(reason);
+            }
+
+            [Test]
+            public void GetTriggerReason_ReturnsSchedule_WhenIntervalExactlyReached()
+            {
+                var now = new DateTimeOffset(2026, 12, 31, 12, 0, 0, TimeSpan.Zero);
+                var last = now.AddHours(-6);
+
+                var reason = AutoOptimizationPolicy.GetTriggerReason(6, last, 0, 100, now.AddDays(-30), now);
+
+                Assert.AreEqual(Enums.Memory.Optimization.Reason.Schedule, reason);
+            }
+
+            [Test]
+            public void GetTriggerReason_ReturnsSchedule_WhenIntervalExceeded()
+            {
+                var now = new DateTimeOffset(2026, 12, 31, 12, 0, 0, TimeSpan.Zero);
+                var last = now.AddHours(-7);
+
+                var reason = AutoOptimizationPolicy.GetTriggerReason(6, last, 0, 100, now.AddDays(-30), now);
+
+                Assert.AreEqual(Enums.Memory.Optimization.Reason.Schedule, reason);
+            }
+
+            [Test]
+            public void GetTriggerReason_ReturnsNull_WhenFreeMemoryEqualsThreshold()
+            {
+                var now = new DateTimeOffset(2026, 12, 31, 12, 0, 0, TimeSpan.Zero);
+                var last = now.AddMinutes(-Constants.App.AutoOptimizationMemoryUsageInterval - 1);
+
+                var reason = AutoOptimizationPolicy.GetTriggerReason(0, now.AddDays(-30), 50, 50, last, now);
+
+                Assert.IsNull(reason);
+            }
+
+            [Test]
+            public void GetTriggerReason_ReturnsLowMemory_WhenFreeMemoryBelowThresholdAndCooldownElapsed()
+            {
+                var now = new DateTimeOffset(2026, 12, 31, 12, 0, 0, TimeSpan.Zero);
+                var last = now.AddMinutes(-Constants.App.AutoOptimizationMemoryUsageInterval - 1);
+
+                var reason = AutoOptimizationPolicy.GetTriggerReason(0, now.AddDays(-30), 50, 49, last, now);
+
+                Assert.AreEqual(Enums.Memory.Optimization.Reason.LowMemory, reason);
+            }
+
+            [Test]
+            public void GetTriggerReason_ReturnsNull_WhenFreeMemoryBelowThresholdButCooldownNotElapsed()
+            {
+                var now = new DateTimeOffset(2026, 12, 31, 12, 0, 0, TimeSpan.Zero);
+                var last = now.AddMinutes(-Constants.App.AutoOptimizationMemoryUsageInterval).AddSeconds(1);
+
+                var reason = AutoOptimizationPolicy.GetTriggerReason(0, now.AddDays(-30), 50, 10, last, now);
+
+                Assert.IsNull(reason);
+            }
+
+            [Test]
+            public void GetTriggerReason_ReturnsLowMemory_WhenCooldownExactlyReached()
+            {
+                var now = new DateTimeOffset(2026, 12, 31, 12, 0, 0, TimeSpan.Zero);
+                var last = now.AddMinutes(-Constants.App.AutoOptimizationMemoryUsageInterval);
+
+                var reason = AutoOptimizationPolicy.GetTriggerReason(0, now.AddDays(-30), 90, 10, last, now);
+
+                Assert.AreEqual(Enums.Memory.Optimization.Reason.LowMemory, reason);
+            }
+
+            [Test]
+            public void GetTriggerReason_PrefersSchedule_WhenBothTriggersEligible()
+            {
+                var now = new DateTimeOffset(2026, 12, 31, 12, 0, 0, TimeSpan.Zero);
+
+                var reason = AutoOptimizationPolicy.GetTriggerReason(6, now.AddHours(-6), 90, 10, now.AddMinutes(-10), now);
+
+                Assert.AreEqual(Enums.Memory.Optimization.Reason.Schedule, reason);
+            }
+
+            [Test]
+            public void WinService_OnTimer_FaultIsolation_ReleasesOptimizationGuard()
+            {
+                var instancesField = typeof(DependencyInjection).GetField("_singletonInstances", BindingFlags.NonPublic | BindingFlags.Static);
+                var instances = (System.Collections.IDictionary)instancesField.GetValue(null);
+                var hadMemoryService = instances.Contains(typeof(IMemoryService));
+                var existingMemoryService = hadMemoryService ? instances[typeof(IMemoryService)] : null;
+                var memoryService = new FaultingMemoryService();
+                var service = (WinService)FormatterServices.GetUninitializedObject(typeof(WinService));
+
+                try
+                {
+                    instances[typeof(IMemoryService)] = memoryService;
+                    typeof(WinService).GetField("_computer", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(service, new Computer());
+                    typeof(WinService).GetField("_memoryService", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(service, memoryService);
+                    typeof(WinService).GetField("_isOptimizing", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(service, 0);
+                    typeof(WinService).GetField("_lastAutoOptimizationByInterval", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(service, DateTimeOffset.Now.AddDays(-1));
+                    typeof(WinService).GetField("_lastAutoOptimizationByMemoryUsage", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(service, DateTimeOffset.Now.AddDays(-1));
+
+                    var onTimer = typeof(WinService).GetMethod("OnTimer", BindingFlags.Instance | BindingFlags.NonPublic);
+
+                    Assert.DoesNotThrow(() => onTimer.Invoke(service, new object[] { null, null }));
+                    Assert.DoesNotThrow(() => onTimer.Invoke(service, new object[] { null, null }));
+                    Assert.AreEqual(0, (int)typeof(WinService).GetField("_isOptimizing", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(service));
+                    Assert.GreaterOrEqual(memoryService.MemoryCalls, 2);
+                }
+                finally
+                {
+                    if (hadMemoryService)
+                    {
+                        instances[typeof(IMemoryService)] = existingMemoryService;
+                    }
+                    else
+                    {
+                        instances.Remove(typeof(IMemoryService));
+                    }
+                }
+            }
+
+            private sealed class FaultingMemoryService : IMemoryService
+            {
+                public event Action<byte, string> OnOptimizeProgressUpdate
+                {
+                    add { }
+                    remove { }
+                }
+
+                public int MemoryCalls { get; private set; }
+
+                public Memory Memory
+                {
+                    get
+                    {
+                        MemoryCalls++;
+                        throw new InvalidOperationException("Simulated memory read failure");
+                    }
+                }
+
+                public void Optimize(Enums.Memory.Optimization.Reason reason, Enums.Memory.Areas areas)
+                {
+                }
+            }
+        }
+
         [TestFixture]
         public class ConstantsTests
         {
@@ -1511,6 +1677,130 @@ namespace WinMemoryCleaner.Test
             }
 
             [Test]
+            public void App_ReleaseMemory_DisposesCurrentProcessHandleWithoutBlockingFinalizerWait()
+            {
+                Assert.DoesNotThrow(() => App.ReleaseMemory());
+
+                var calls = GetCalledMethodNames(typeof(App).GetMethod("ReleaseMemory", BindingFlags.Public | BindingFlags.Static));
+
+                CollectionAssert.Contains(calls, "Dispose");
+                CollectionAssert.DoesNotContain(calls, "WaitForPendingFinalizers");
+            }
+
+            [Test]
+            public void App_OnNotifyIconClick_MiddleClickRoutingHonorsOptInFlag()
+            {
+                var originalOptIn = Settings.TrayIconOptimizeOnMiddleMouseClick;
+                var instancesField = typeof(DependencyInjection).GetField("_singletonInstances", BindingFlags.NonPublic | BindingFlags.Static);
+                var instances = (System.Collections.IDictionary)instancesField.GetValue(null);
+                var hadExisting = instances.Contains(typeof(MainViewModel));
+                var existing = hadExisting ? instances[typeof(MainViewModel)] : null;
+                var command = new RecordingCommand { CanExecuteValue = true };
+                var viewModel = (MainViewModel)FormatterServices.GetUninitializedObject(typeof(MainViewModel));
+
+                typeof(MainViewModel).GetProperty("OptimizeCommand").SetValue(viewModel, command, null);
+
+                try
+                {
+                    var app = (App)FormatterServices.GetUninitializedObject(typeof(App));
+                    var click = typeof(App).GetMethod("OnNotifyIconClick", BindingFlags.Instance | BindingFlags.NonPublic);
+                    var middle = new System.Windows.Forms.MouseEventArgs(MouseButtons.Middle, 1, 0, 0, 0);
+                    var left = new System.Windows.Forms.MouseEventArgs(MouseButtons.Left, 1, 0, 0, 0);
+
+                    instances[typeof(MainViewModel)] = viewModel;
+
+                    Settings.TrayIconOptimizeOnMiddleMouseClick = false;
+                    click.Invoke(app, new object[] { null, middle });
+                    Assert.AreEqual(0, command.ExecuteCalls);
+
+                    Settings.TrayIconOptimizeOnMiddleMouseClick = true;
+                    click.Invoke(app, new object[] { null, middle });
+                    Assert.AreEqual(1, command.ExecuteCalls);
+
+                    command.CanExecuteValue = false;
+                    click.Invoke(app, new object[] { null, middle });
+                    Assert.AreEqual(1, command.ExecuteCalls);
+
+                    command.CanExecuteValue = true;
+                    click.Invoke(app, new object[] { null, left });
+                    Assert.AreEqual(1, command.ExecuteCalls);
+                }
+                finally
+                {
+                    Settings.TrayIconOptimizeOnMiddleMouseClick = originalOptIn;
+
+                    if (hadExisting)
+                    {
+                        instances[typeof(MainViewModel)] = existing;
+                    }
+                    else
+                    {
+                        instances.Remove(typeof(MainViewModel));
+                    }
+                }
+            }
+
+            private static List<string> GetCalledMethodNames(MethodBase method)
+            {
+                var names = new List<string>();
+                var body = method.GetMethodBody();
+
+                if (body == null)
+                {
+                    return names;
+                }
+
+                var il = body.GetILAsByteArray();
+
+                for (var i = 0; i + 4 < il.Length; i++)
+                {
+                    if (il[i] != 0x28 && il[i] != 0x6F)
+                    {
+                        continue;
+                    }
+
+                    try
+                    {
+                        var called = method.Module.ResolveMethod(BitConverter.ToInt32(il, i + 1));
+
+                        if (called != null)
+                        {
+                            names.Add(called.Name);
+                        }
+                    }
+                    catch (ArgumentException)
+                    {
+                    }
+                }
+
+                return names;
+            }
+
+            private sealed class RecordingCommand : ICommand
+            {
+                public event EventHandler CanExecuteChanged
+                {
+                    add { }
+                    remove { }
+                }
+
+                public bool CanExecuteValue { get; set; }
+                public int CanExecuteCalls { get; private set; }
+                public int ExecuteCalls { get; private set; }
+
+                public bool CanExecute(object parameter)
+                {
+                    CanExecuteCalls++;
+                    return CanExecuteValue;
+                }
+
+                public void Execute(object parameter)
+                {
+                    ExecuteCalls++;
+                }
+            }
+
+            [Test]
             public void App_GetStartupTaskCommand_HandlesQuotedEscapedAndMalformedXml()
             {
                 const string expected = @"C:\Program Files\WinMemory Cleaner\WinMemoryCleaner.exe";
@@ -2091,6 +2381,69 @@ namespace WinMemoryCleaner.Test
             public void UseHotkey_CanBeAccessed()
             {
                 Assert.DoesNotThrow(() => { var use = Settings.UseHotkey; });
+            }
+
+            [Test]
+            public void ReadSetting_ConvertsValuesAndFallsBackIndividuallyOnMissingMalformedOrDeniedReads()
+            {
+                Assert.AreEqual(42, Settings.ReadSetting("Interval", 42, value => Convert.ToInt32(value, CultureInfo.InvariantCulture), _ => null));
+                Assert.AreEqual(7, Settings.ReadSetting("Interval", 42, value => Convert.ToInt32(value, CultureInfo.InvariantCulture), _ => "7"));
+                Assert.AreEqual(42, Settings.ReadSetting("Interval", 42, value => Convert.ToInt32(value, CultureInfo.InvariantCulture), _ => "not-a-number"));
+                Assert.AreEqual(42, Settings.ReadSetting("Interval", 42, value => Convert.ToInt32(value, CultureInfo.InvariantCulture), _ => { throw new UnauthorizedAccessException("denied"); }));
+                Assert.AreEqual("fr", Settings.ReadSetting("Language", "en", value => Convert.ToString(value, CultureInfo.InvariantCulture), _ => "fr"));
+            }
+
+            [Test]
+            public void WriteSetting_ReportsIndividualFailuresWithoutAbortingSubsequentWrites()
+            {
+                var written = new Dictionary<string, object>();
+
+                Action<string, object> set = (name, value) => written.Add(name, value);
+
+                Assert.IsTrue(Settings.WriteSetting("First", 1, set));
+                Assert.IsFalse(Settings.WriteSetting("Blocked", 2, (name, value) => { throw new UnauthorizedAccessException("denied"); }));
+                Assert.IsTrue(Settings.WriteSetting("Second", 3, set));
+                Assert.AreEqual(1, written["First"]);
+                Assert.AreEqual(3, written["Second"]);
+                Assert.IsFalse(written.ContainsKey("Blocked"));
+            }
+
+            [Test]
+            public void ReadProcessExclusionNames_NormalizesValidEntriesAndSkipsInvalidOnes()
+            {
+                var target = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+
+                Settings.ReadProcessExclusionNames(new[] { "Notepad.exe", " My App .EXE ", null, "Chrome" }, target);
+
+                CollectionAssert.AreEquivalent(new[] { "notepad", "myapp.exe", "chrome" }, target);
+            }
+
+            [Test]
+            public void Reset_WithAndWithoutLanguagePreservation_RestoresDefaults()
+            {
+                var originalLanguage = Settings.Language;
+                var originalCompactMode = Settings.CompactMode;
+
+                try
+                {
+                    Settings.Language = "de";
+                    Settings.CompactMode = true;
+                    Settings.Reset(true);
+
+                    Assert.AreEqual("de", Settings.Language);
+                    Assert.IsFalse(Settings.CompactMode);
+
+                    Settings.Language = "fr";
+                    Settings.Reset();
+
+                    Assert.AreNotEqual("fr", Settings.Language);
+                }
+                finally
+                {
+                    Settings.Language = originalLanguage;
+                    Settings.CompactMode = originalCompactMode;
+                    Settings.Save();
+                }
             }
         }
 
