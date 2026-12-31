@@ -621,6 +621,55 @@ namespace WinMemoryCleaner.Test
             }
 
             [Test]
+            public void OptimizeCommand_RecordsLastRunSummary()
+            {
+                var originalReason = Settings.LastRunReason;
+                var originalTimestamp = Settings.LastRunTimestamp;
+                var originalDuration = Settings.LastRunDurationSeconds;
+                var originalPhysical = Settings.LastRunPhysicalFreedBytes;
+                var originalVirtual = Settings.LastRunVirtualFreedBytes;
+                var originalAreas = Settings.LastRunMemoryAreas;
+                var originalMemoryAreas = Settings.MemoryAreas;
+
+                try
+                {
+                    Settings.MemoryAreas = Enums.Memory.Areas.WorkingSet;
+                    Settings.LastRunReason = string.Empty;
+                    Settings.LastRunTimestamp = DateTimeOffset.MinValue;
+                    Settings.LastRunDurationSeconds = -1;
+                    Settings.LastRunPhysicalFreedBytes = -1;
+                    Settings.LastRunVirtualFreedBytes = -1;
+                    Settings.LastRunMemoryAreas = Enums.Memory.Areas.None;
+
+                    _viewModel.OptimizeCommand.Execute(null);
+
+                    var deadline = DateTime.UtcNow.AddSeconds(3);
+                    while (Settings.LastRunReason != Enums.Memory.Optimization.Reason.Manual.ToString() && DateTime.UtcNow < deadline)
+                    {
+                        System.Threading.Thread.Sleep(20);
+                    }
+
+                    Assert.AreEqual(Enums.Memory.Optimization.Reason.Manual.ToString(), Settings.LastRunReason);
+                    Assert.AreEqual(Enums.Memory.Areas.WorkingSet, Settings.LastRunMemoryAreas);
+                    Assert.GreaterOrEqual(Settings.LastRunDurationSeconds, 0);
+                    Assert.AreNotEqual(DateTimeOffset.MinValue, Settings.LastRunTimestamp);
+                    Assert.GreaterOrEqual(Settings.LastRunPhysicalFreedBytes, 0);
+                    Assert.GreaterOrEqual(Settings.LastRunVirtualFreedBytes, 0);
+                }
+                finally
+                {
+                    Settings.LastRunReason = originalReason;
+                    Settings.LastRunTimestamp = originalTimestamp;
+                    Settings.LastRunDurationSeconds = originalDuration;
+                    Settings.LastRunPhysicalFreedBytes = originalPhysical;
+                    Settings.LastRunVirtualFreedBytes = originalVirtual;
+                    Settings.LastRunMemoryAreas = originalAreas;
+                    Settings.MemoryAreas = originalMemoryAreas;
+                    Settings.Save();
+                }
+            }
+
+            [Test]
             public void Dispose_SetsIsOptimizationRunningToFalse()
             {
                 // Ensure optimization is not running before disposal

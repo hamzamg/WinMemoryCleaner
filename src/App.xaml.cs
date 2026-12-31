@@ -652,7 +652,25 @@ namespace WinMemoryCleaner
                         break;
 
                     case Enums.StartupType.Silent:
-                        DependencyInjection.Resolve<IMemoryService>().Optimize(Enums.Memory.Optimization.Reason.Manual, memoryAreas);
+                        {
+                            var memoryService = DependencyInjection.Resolve<IMemoryService>();
+                            var before = memoryService.Memory;
+                            var stopwatch = Stopwatch.StartNew();
+
+                            memoryService.Optimize(Enums.Memory.Optimization.Reason.Manual, memoryAreas);
+
+                            stopwatch.Stop();
+
+                            var after = memoryService.Memory;
+                            var physicalFreedBytes = after.Physical.Free.Bytes > before.Physical.Free.Bytes
+                                ? (long)(after.Physical.Free.Bytes - before.Physical.Free.Bytes)
+                                : 0;
+                            var virtualFreedBytes = after.Virtual.Free.Bytes > before.Virtual.Free.Bytes
+                                ? (long)(after.Virtual.Free.Bytes - before.Virtual.Free.Bytes)
+                                : 0;
+
+                            Settings.RecordLastRun(Enums.Memory.Optimization.Reason.Manual, DateTimeOffset.Now, stopwatch.Elapsed, physicalFreedBytes, virtualFreedBytes, memoryAreas);
+                        }
 
                         Shutdown();
                         break;
