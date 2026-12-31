@@ -13,6 +13,11 @@ namespace WinMemoryCleaner
 {
     public static class Logger
     {
+        public const int EventIdDebug = 100;
+        public const int EventIdInformation = 101;
+        public const int EventIdWarning = 102;
+        public const int EventIdError = 103;
+
         private static SafeFileHandle _consoleHandle;
         private static FileStream _consoleStream;
         private static StreamWriter _consoleWriter;
@@ -25,11 +30,7 @@ namespace WinMemoryCleaner
                 Trace.AutoFlush = true;
 
                 Trace.Listeners.Clear();
-                Trace.Listeners.AddRange(new TraceListener[]
-                {
-                    new ConsoleTraceListener(false) { Name = Constants.App.Title },
-                    new EventLogTraceListener(Constants.App.Title)
-                });
+                Trace.Listeners.Add(new ConsoleTraceListener(false) { Name = Constants.App.Title });
             }
             catch
             {
@@ -42,7 +43,7 @@ namespace WinMemoryCleaner
                 }
                 catch (Exception e)
                 {
-                    Event(e.GetMessage(), EventLogEntryType.Error);
+                    Event(e.GetMessage(), EventLogEntryType.Error, EventIdError);
                 }
             }
         }
@@ -186,11 +187,15 @@ namespace WinMemoryCleaner
             Log(new Log(Enums.Log.Levels.Error, message, null, method));
         }
 
-        private static void Event(string message, EventLogEntryType type = EventLogEntryType.Information)
+        private static void Event(string message, EventLogEntryType type = EventLogEntryType.Information, int eventId = EventIdInformation)
         {
             try
             {
-                EventLog.WriteEntry(Constants.App.Title, message, type);
+                using (var eventLog = new EventLog())
+                {
+                    eventLog.Source = Constants.App.Title;
+                    eventLog.WriteEntry(message, type, eventId);
+                }
             }
             catch
             {
@@ -260,15 +265,15 @@ namespace WinMemoryCleaner
                     }
                 }
 
-                // Write structured JSON to Trace listeners (EventLog, etc.)
-                message = Helper.Serialize(log);
+                // Write structured JSON to Event Log with explicit non-zero event IDs
+                message = Helper.Serialize(log, true);
 
                 switch (log.Level)
                 {
                     case Enums.Log.Levels.Debug:
                         if (IsDebugEnabled)
                         {
-                            Trace.WriteLine(message);
+                            WriteEntry(message, EventLogEntryType.Information, EventIdDebug);
                         }
 
                         break;
@@ -276,7 +281,7 @@ namespace WinMemoryCleaner
                     case Enums.Log.Levels.Information:
                         if (IsInformationEnabled)
                         {
-                            Trace.TraceInformation(message);
+                            WriteEntry(message, EventLogEntryType.Information, EventIdInformation);
                         }
 
                         break;
@@ -284,7 +289,7 @@ namespace WinMemoryCleaner
                     case Enums.Log.Levels.Warning:
                         if (IsWarningEnabled)
                         {
-                            Trace.TraceWarning(message);
+                            WriteEntry(message, EventLogEntryType.Warning, EventIdWarning);
                         }
 
                         break;
@@ -292,7 +297,7 @@ namespace WinMemoryCleaner
                     case Enums.Log.Levels.Error:
                         if (IsErrorEnabled)
                         {
-                            Trace.TraceError(message);
+                            WriteEntry(message, EventLogEntryType.Error, EventIdError);
                         }
 
                         break;
@@ -300,13 +305,56 @@ namespace WinMemoryCleaner
             }
             catch (Exception e)
             {
-                Event(string.Format(Localizer.Culture, Localizer.String.ErrorCanNotSaveLog, log != null ? log.Message : "NULL", e.GetMessage()), EventLogEntryType.Error);
+                Event(string.Format(Localizer.Culture, Localizer.String.ErrorCanNotSaveLog, log != null ? log.Message : "NULL", e.GetMessage()), EventLogEntryType.Error, EventIdError);
             }
         }
 
         public static void Warning(string message, [CallerMemberName] string method = null)
         {
             Log(new Log(Enums.Log.Levels.Warning, message, null, method));
+        }
+
+        private static void WriteEntry(string message, EventLogEntryType type, int eventId)
+        {
+            if (IsConsoleEnabled)
+            {
+                return;
+            }
+
+            Event(message, type, eventId);
+        }
+
+        internal static EventLogEntryType GetEventLogEntryType(Enums.Log.Levels level)
+        {
+            switch (level)
+            {
+                case Enums.Log.Levels.Warning:
+                    return EventLogEntryType.Warning;
+
+                case Enums.Log.Levels.Error:
+                    return EventLogEntryType.Error;
+
+                default:
+                    return EventLogEntryType.Information;
+            }
+        }
+
+        internal static int GetEventId(Enums.Log.Levels level)
+        {
+            switch (level)
+            {
+                case Enums.Log.Levels.Debug:
+                    return EventIdDebug;
+
+                case Enums.Log.Levels.Warning:
+                    return EventIdWarning;
+
+                case Enums.Log.Levels.Error:
+                    return EventIdError;
+
+                default:
+                    return EventIdInformation;
+            }
         }
     }
 }

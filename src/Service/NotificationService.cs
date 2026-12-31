@@ -479,7 +479,13 @@ namespace WinMemoryCleaner
 
             InvokeOnUIThread(() =>
             {
-                Mouse.OverrideCursor = running ? Cursors.Wait : null;
+                try
+                {
+                    Mouse.OverrideCursor = running ? Cursors.Wait : null;
+                }
+                catch
+                {
+                }
 
                 if (_notifyIcon != null && _notifyIcon.ContextMenuStrip != null)
                 {

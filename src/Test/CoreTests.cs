@@ -2062,6 +2062,40 @@ namespace WinMemoryCleaner.Test
         }
 
         [TestFixture]
+        public class LoggerEventIdTests
+        {
+            [Test]
+            public void EventIds_AreNonZeroAndStable()
+            {
+                Assert.Greater(Logger.EventIdDebug, 0);
+                Assert.Greater(Logger.EventIdInformation, 0);
+                Assert.Greater(Logger.EventIdWarning, 0);
+                Assert.Greater(Logger.EventIdError, 0);
+                Assert.AreEqual(100, Logger.EventIdDebug);
+                Assert.AreEqual(101, Logger.EventIdInformation);
+                Assert.AreEqual(102, Logger.EventIdWarning);
+                Assert.AreEqual(103, Logger.EventIdError);
+            }
+
+            [Test]
+            public void GetEventId_MapsLevels()
+            {
+                Assert.AreEqual(Logger.EventIdDebug, Logger.GetEventId(Enums.Log.Levels.Debug));
+                Assert.AreEqual(Logger.EventIdInformation, Logger.GetEventId(Enums.Log.Levels.Information));
+                Assert.AreEqual(Logger.EventIdWarning, Logger.GetEventId(Enums.Log.Levels.Warning));
+                Assert.AreEqual(Logger.EventIdError, Logger.GetEventId(Enums.Log.Levels.Error));
+            }
+
+            [Test]
+            public void GetEventLogEntryType_MapsLevels()
+            {
+                Assert.AreEqual(System.Diagnostics.EventLogEntryType.Information, Logger.GetEventLogEntryType(Enums.Log.Levels.Debug));
+                Assert.AreEqual(System.Diagnostics.EventLogEntryType.Information, Logger.GetEventLogEntryType(Enums.Log.Levels.Information));
+                Assert.AreEqual(System.Diagnostics.EventLogEntryType.Warning, Logger.GetEventLogEntryType(Enums.Log.Levels.Warning));
+                Assert.AreEqual(System.Diagnostics.EventLogEntryType.Error, Logger.GetEventLogEntryType(Enums.Log.Levels.Error));
+            }
+        }
+        [TestFixture]
         public class ObservableObjectTests
         {
             [Test]
@@ -2159,6 +2193,50 @@ namespace WinMemoryCleaner.Test
             }
         }
 
+        [TestFixture]
+        public class LogSerializationTests
+        {
+            [Test]
+            public void Serialize_LogOptimizationData_UsesInvariantNumbersAndStableReason()
+            {
+                var originalCulture = CultureInfo.CurrentCulture;
+                var originalUiCulture = CultureInfo.CurrentUICulture;
+
+                try
+                {
+                    Thread.CurrentThread.CurrentCulture = new CultureInfo("pt-BR");
+                    Thread.CurrentThread.CurrentUICulture = new CultureInfo("hu-HU");
+
+                    var data = new LogOptimizationData
+                    {
+                        Reason = Enums.Memory.Optimization.Reason.Manual.ToString(),
+                        DurationSeconds = 1.5
+                    };
+                    data.MemoryAreas.Add(new LogOptimizationDataMemoryArea
+                    {
+                        Name = "Working Set",
+                        DurationSeconds = 0.25
+                    });
+
+                    var log = new Log(Enums.Log.Levels.Information, "ok", data, "TestMethod", new DateTimeOffset(2026, 12, 31, 0, 0, 0, TimeSpan.Zero));
+                    var json = Helper.Serialize(log, true);
+
+                    Assert.IsNotNull(json);
+                    Assert.IsFalse(json.Contains("\r"));
+                    Assert.IsFalse(json.Contains("\n"));
+                    StringAssert.Contains("\"reason\":\"Manual\"", json);
+                    StringAssert.Contains("\"durationSeconds\":1.5", json);
+                    StringAssert.Contains("\"durationSeconds\":0.25", json);
+                    StringAssert.DoesNotContain("1,5", json);
+                    StringAssert.DoesNotContain("0,25", json);
+                }
+                finally
+                {
+                    Thread.CurrentThread.CurrentCulture = originalCulture;
+                    Thread.CurrentThread.CurrentUICulture = originalUiCulture;
+                }
+            }
+        }
         [TestFixture]
         public class SettingsTests
         {

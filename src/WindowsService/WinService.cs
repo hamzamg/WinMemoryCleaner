@@ -3,6 +3,7 @@
 // Source: https://github.com/IgorMundstein/WinMemoryCleaner
 
 using System;
+using System.Diagnostics;
 using System.ServiceProcess;
 using System.Threading;
 using System.Timers;
@@ -156,7 +157,25 @@ namespace WinMemoryCleaner
 
                 if (reason.HasValue)
                 {
-                    _memoryService.Optimize(reason.Value, Settings.MemoryAreas);
+                    var tempPhysicalAvailable = _computer.Memory.Physical.Free.Bytes;
+                    var tempVirtualAvailable = _computer.Memory.Virtual.Free.Bytes;
+                    var areas = Settings.MemoryAreas;
+                    var stopwatch = Stopwatch.StartNew();
+
+                    _memoryService.Optimize(reason.Value, areas);
+
+                    stopwatch.Stop();
+
+                    _computer.Memory = _memoryService.Memory;
+
+                    var physicalFreedBytes = _computer.Memory.Physical.Free.Bytes > tempPhysicalAvailable
+                        ? (long)(_computer.Memory.Physical.Free.Bytes - tempPhysicalAvailable)
+                        : 0;
+                    var virtualFreedBytes = _computer.Memory.Virtual.Free.Bytes > tempVirtualAvailable
+                        ? (long)(_computer.Memory.Virtual.Free.Bytes - tempVirtualAvailable)
+                        : 0;
+
+                    Settings.RecordLastRun(reason.Value, DateTimeOffset.Now, stopwatch.Elapsed, physicalFreedBytes, virtualFreedBytes, areas);
 
                     if (reason.Value == Enums.Memory.Optimization.Reason.Schedule)
                     {

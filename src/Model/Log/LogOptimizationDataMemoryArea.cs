@@ -6,7 +6,7 @@ namespace WinMemoryCleaner
 {
     public class LogOptimizationDataMemoryArea
     {
-        public string Duration { get; set; }
+        public double DurationSeconds { get; set; }
 
         public string Error { get; set; }
 

@@ -3,6 +3,7 @@
 // Source: https://github.com/IgorMundstein/WinMemoryCleaner
 
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 
 namespace WinMemoryCleaner
@@ -15,7 +16,7 @@ namespace WinMemoryCleaner
             MemoryAreas = new List<LogOptimizationDataMemoryArea>();
         }
 
-        public string Duration { get; set; }
+        public double DurationSeconds { get; set; }
 
         public List<LogOptimizationDataMemoryArea> MemoryAreas { get; private set; }
 
@@ -28,21 +29,21 @@ namespace WinMemoryCleaner
             var memoryAreas = MemoryAreas
                 .OrderBy(m => m.Name)
                 .Select(m => string.IsNullOrEmpty(m.Error)
-                    ? new { name = m.Name, duration = m.Duration }
-                    : (object)new { name = m.Name, duration = m.Duration, error = m.Error })
+                    ? new { name = m.Name, durationSeconds = m.DurationSeconds }
+                    : (object)new { name = m.Name, durationSeconds = m.DurationSeconds, error = m.Error })
                 .ToList();
 
             return new
             {
                 reason = Reason,
-                duration = Duration,
+                durationSeconds = DurationSeconds,
                 memoryAreas
             };
         }
 
         public override string ToString()
         {
-            return string.Format(Localizer.Culture, "{0} ({1}) - {2} area(s)", Reason, Duration, MemoryAreas != null ? MemoryAreas.Count : 0);
+            return string.Format(CultureInfo.InvariantCulture, "{0} ({1:0.0}s) - {2} area(s)", Reason, DurationSeconds, MemoryAreas != null ? MemoryAreas.Count : 0);
         }
     }
 }

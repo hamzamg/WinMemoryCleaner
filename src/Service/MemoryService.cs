@@ -237,7 +237,7 @@ namespace WinMemoryCleaner
 
             var errorRuntime = new TimeSpan();
             var infoRuntime = new TimeSpan();
-            var optimizationReason = reason.GetString();
+            var optimizationReason = reason.ToString();
             var stopwatch = new Stopwatch();
             var value = (byte)0;
 
@@ -261,7 +261,7 @@ namespace WinMemoryCleaner
                     info.MemoryAreas.Add(new LogOptimizationDataMemoryArea
                     {
                         Name = Localizer.String.WorkingSet,
-                        Duration = string.Format(Localizer.Culture, "{0:0.0} {1}", stopwatch.Elapsed.TotalSeconds, Localizer.String.Seconds.ToLower(Localizer.Culture))
+                        DurationSeconds = stopwatch.Elapsed.TotalSeconds
                     });
 
                     infoRuntime = infoRuntime.Add(stopwatch.Elapsed);
@@ -271,7 +271,7 @@ namespace WinMemoryCleaner
                     error.MemoryAreas.Add(new LogOptimizationDataMemoryArea
                     {
                         Name = Localizer.String.WorkingSet,
-                        Duration = string.Format(Localizer.Culture, "{0:0.0} {1}", stopwatch.Elapsed.TotalSeconds, Localizer.String.Seconds.ToLower(Localizer.Culture)),
+                        DurationSeconds = stopwatch.Elapsed.TotalSeconds,
                         Error = e.GetMessage()
                     });
 
@@ -296,7 +296,7 @@ namespace WinMemoryCleaner
                     info.MemoryAreas.Add(new LogOptimizationDataMemoryArea
                     {
                         Name = Localizer.String.SystemFileCache,
-                        Duration = string.Format(Localizer.Culture, "{0:0.0} {1}", stopwatch.Elapsed.TotalSeconds, Localizer.String.Seconds.ToLower(Localizer.Culture))
+                        DurationSeconds = stopwatch.Elapsed.TotalSeconds
                     });
 
                     infoRuntime = infoRuntime.Add(stopwatch.Elapsed);
@@ -306,7 +306,7 @@ namespace WinMemoryCleaner
                     error.MemoryAreas.Add(new LogOptimizationDataMemoryArea
                     {
                         Name = Localizer.String.SystemFileCache,
-                        Duration = string.Format(Localizer.Culture, "{0:0.0} {1}", stopwatch.Elapsed.TotalSeconds, Localizer.String.Seconds.ToLower(Localizer.Culture)),
+                        DurationSeconds = stopwatch.Elapsed.TotalSeconds,
                         Error = e.GetMessage()
                     });
 
@@ -331,7 +331,7 @@ namespace WinMemoryCleaner
                     info.MemoryAreas.Add(new LogOptimizationDataMemoryArea
                     {
                         Name = Localizer.String.ModifiedPageList,
-                        Duration = string.Format(Localizer.Culture, "{0:0.0} {1}", stopwatch.Elapsed.TotalSeconds, Localizer.String.Seconds.ToLower(Localizer.Culture))
+                        DurationSeconds = stopwatch.Elapsed.TotalSeconds
                     });
 
                     infoRuntime = infoRuntime.Add(stopwatch.Elapsed);
@@ -341,7 +341,7 @@ namespace WinMemoryCleaner
                     error.MemoryAreas.Add(new LogOptimizationDataMemoryArea
                     {
                         Name = Localizer.String.ModifiedPageList,
-                        Duration = string.Format(Localizer.Culture, "{0:0.0} {1}", stopwatch.Elapsed.TotalSeconds, Localizer.String.Seconds.ToLower(Localizer.Culture)),
+                        DurationSeconds = stopwatch.Elapsed.TotalSeconds,
                         Error = e.GetMessage()
                     });
 
@@ -369,7 +369,7 @@ namespace WinMemoryCleaner
                     info.MemoryAreas.Add(new LogOptimizationDataMemoryArea
                     {
                         Name = standbyList,
-                        Duration = string.Format(Localizer.Culture, "{0:0.0} {1}", stopwatch.Elapsed.TotalSeconds, Localizer.String.Seconds.ToLower(Localizer.Culture))
+                        DurationSeconds = stopwatch.Elapsed.TotalSeconds
                     });
 
                     infoRuntime = infoRuntime.Add(stopwatch.Elapsed);
@@ -379,7 +379,7 @@ namespace WinMemoryCleaner
                     error.MemoryAreas.Add(new LogOptimizationDataMemoryArea
                     {
                         Name = standbyList,
-                        Duration = string.Format(Localizer.Culture, "{0:0.0} {1}", stopwatch.Elapsed.TotalSeconds, Localizer.String.Seconds.ToLower(Localizer.Culture)),
+                        DurationSeconds = stopwatch.Elapsed.TotalSeconds,
                         Error = e.GetMessage()
                     });
 
@@ -404,7 +404,7 @@ namespace WinMemoryCleaner
                     info.MemoryAreas.Add(new LogOptimizationDataMemoryArea
                     {
                         Name = Localizer.String.CombinedPageList,
-                        Duration = string.Format(Localizer.Culture, "{0:0.0} {1}", stopwatch.Elapsed.TotalSeconds, Localizer.String.Seconds.ToLower(Localizer.Culture))
+                        DurationSeconds = stopwatch.Elapsed.TotalSeconds
                     });
 
                     infoRuntime = infoRuntime.Add(stopwatch.Elapsed);
@@ -414,7 +414,7 @@ namespace WinMemoryCleaner
                     error.MemoryAreas.Add(new LogOptimizationDataMemoryArea
                     {
                         Name = Localizer.String.CombinedPageList,
-                        Duration = string.Format(Localizer.Culture, "{0:0.0} {1}", stopwatch.Elapsed.TotalSeconds, Localizer.String.Seconds.ToLower(Localizer.Culture)),
+                        DurationSeconds = stopwatch.Elapsed.TotalSeconds,
                         Error = e.GetMessage()
                     });
 
@@ -439,7 +439,7 @@ namespace WinMemoryCleaner
                     info.MemoryAreas.Add(new LogOptimizationDataMemoryArea
                     {
                         Name = Localizer.String.RegistryCache,
-                        Duration = string.Format(Localizer.Culture, "{0:0.0} {1}", stopwatch.Elapsed.TotalSeconds, Localizer.String.Seconds.ToLower(Localizer.Culture))
+                        DurationSeconds = stopwatch.Elapsed.TotalSeconds
                     });
 
                     infoRuntime = infoRuntime.Add(stopwatch.Elapsed);
@@ -449,7 +449,7 @@ namespace WinMemoryCleaner
                     error.MemoryAreas.Add(new LogOptimizationDataMemoryArea
                     {
                         Name = Localizer.String.RegistryCache,
-                        Duration = string.Format(Localizer.Culture, "{0:0.0} {1}", stopwatch.Elapsed.TotalSeconds, Localizer.String.Seconds.ToLower(Localizer.Culture)),
+                        DurationSeconds = stopwatch.Elapsed.TotalSeconds,
                         Error = e.GetMessage()
                     });
 
@@ -474,7 +474,7 @@ namespace WinMemoryCleaner
                     info.MemoryAreas.Add(new LogOptimizationDataMemoryArea
                     {
                         Name = Localizer.String.ModifiedFileCache,
-                        Duration = string.Format(Localizer.Culture, "{0:0.0} {1}", stopwatch.Elapsed.TotalSeconds, Localizer.String.Seconds.ToLower(Localizer.Culture))
+                        DurationSeconds = stopwatch.Elapsed.TotalSeconds
                     });
 
                     infoRuntime = infoRuntime.Add(stopwatch.Elapsed);
@@ -484,7 +484,7 @@ namespace WinMemoryCleaner
                     error.MemoryAreas.Add(new LogOptimizationDataMemoryArea
                     {
                         Name = Localizer.String.ModifiedFileCache,
-                        Duration = string.Format(Localizer.Culture, "{0:0.0} {1}", stopwatch.Elapsed.TotalSeconds, Localizer.String.Seconds.ToLower(Localizer.Culture)),
+                        DurationSeconds = stopwatch.Elapsed.TotalSeconds,
                         Error = e.GetMessage()
                     });
 
@@ -510,14 +510,14 @@ namespace WinMemoryCleaner
             {
                 if (info.MemoryAreas.Any())
                 {
-                    info.Duration = string.Format(Localizer.Culture, "{0:0.0} {1}", infoRuntime.TotalSeconds, Localizer.String.Seconds.ToLower(Localizer.Culture));
+                    info.DurationSeconds = infoRuntime.TotalSeconds;
 
                     Logger.Log(new Log(Enums.Log.Levels.Information, Localizer.String.MemoryOptimized, info));
                 }
 
                 if (error.MemoryAreas.Any())
                 {
-                    error.Duration = string.Format(Localizer.Culture, "{0:0.0} {1}", errorRuntime.TotalSeconds, Localizer.String.Seconds.ToLower(Localizer.Culture));
+                    error.DurationSeconds = errorRuntime.TotalSeconds;
 
                     Logger.Log(new Log(Enums.Log.Levels.Error, Localizer.String.Invalid, error));
                 }

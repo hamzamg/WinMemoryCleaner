@@ -1528,18 +1528,31 @@ namespace WinMemoryCleaner
                     // Memory optimize
                     var tempPhysicalAvailable = Computer.Memory.Physical.Free.Bytes;
                     var tempVirtualAvailable = Computer.Memory.Virtual.Free.Bytes;
+                    var areas = Settings.MemoryAreas;
+                    var stopwatch = Stopwatch.StartNew();
 
-                    _memoryService.Optimize(reason, Settings.MemoryAreas);
+                    _memoryService.Optimize(reason, areas);
+
+                    stopwatch.Stop();
 
                     // Update memory info
                     Computer.Memory = _memoryService.Memory;
                     RaisePropertyChanged(() => Computer);
 
+                    var physicalFreedBytes = Computer.Memory.Physical.Free.Bytes > tempPhysicalAvailable
+                        ? Computer.Memory.Physical.Free.Bytes - tempPhysicalAvailable
+                        : 0;
+                    var virtualFreedBytes = Computer.Memory.Virtual.Free.Bytes > tempVirtualAvailable
+                        ? Computer.Memory.Virtual.Free.Bytes - tempVirtualAvailable
+                        : 0;
+
+                    Settings.RecordLastRun(reason, DateTimeOffset.Now, stopwatch.Elapsed, (long)physicalFreedBytes, (long)virtualFreedBytes, areas);
+
                     // Notification
                     if (Settings.ShowOptimizationNotifications)
                     {
-                        var physicalReleased = (Computer.Memory.Physical.Free.Bytes > tempPhysicalAvailable ? Computer.Memory.Physical.Free.Bytes - tempPhysicalAvailable : tempPhysicalAvailable - Computer.Memory.Physical.Free.Bytes).ToMemoryUnit();
-                        var virtualReleased = (Computer.Memory.Virtual.Free.Bytes > tempVirtualAvailable ? Computer.Memory.Virtual.Free.Bytes - tempVirtualAvailable : tempVirtualAvailable - Computer.Memory.Virtual.Free.Bytes).ToMemoryUnit();
+                        var physicalReleased = physicalFreedBytes.ToMemoryUnit();
+                        var virtualReleased = virtualFreedBytes.ToMemoryUnit();
 
                         var message = Settings.ShowVirtualMemory
                             ? string.Format(Localizer.Culture, "{1}{0}{0}{2}: {3}{0}{4}: {5:0.#} {6}{0}{7}: {8:0.#} {9}", Environment.NewLine, Localizer.String.MemoryOptimized.ToUpper(Localizer.Culture), Localizer.String.Reason, reason.GetString(), Localizer.String.PhysicalMemory, physicalReleased.Key, physicalReleased.Value, Localizer.String.VirtualMemory, virtualReleased.Key, virtualReleased.Value)

@@ -159,26 +159,26 @@ namespace WinMemoryCleaner.Test
             var data = new LogOptimizationData
             {
                 Reason = reason,
-                Duration = "1.5 seconds"
+                DurationSeconds = 1.5
             };
 
             data.MemoryAreas.Add(new LogOptimizationDataMemoryArea
             {
                 Name = "Modified Page List",
-                Duration = "0.5 seconds",
+                DurationSeconds = 0.5,
                 Error = "Access Denied"
             });
 
             data.MemoryAreas.Add(new LogOptimizationDataMemoryArea
             {
                 Name = "Standby List",
-                Duration = "1.0 seconds"
+                DurationSeconds = 1.0
             });
 
             data.MemoryAreas.Add(new LogOptimizationDataMemoryArea
             {
                 Name = "Working Set",
-                Duration = "0.5 seconds"
+                DurationSeconds = 0.5
             });
 
             return data;

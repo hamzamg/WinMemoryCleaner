@@ -88,6 +88,18 @@ namespace WinMemoryCleaner
 
         public static bool UseHotkey { get; set; }
 
+        public static string LastRunReason { get; set; }
+
+        public static DateTimeOffset LastRunTimestamp { get; set; }
+
+        public static double LastRunDurationSeconds { get; set; }
+
+        public static long LastRunPhysicalFreedBytes { get; set; }
+
+        public static long LastRunVirtualFreedBytes { get; set; }
+
+        public static Enums.Memory.Areas LastRunMemoryAreas { get; set; }
+
         internal static T ReadSetting<T>(string name, T defaultValue, Func<object, T> converter, Func<string, object> getValue)
         {
             try
@@ -173,6 +185,12 @@ namespace WinMemoryCleaner
             TrayIconWarningColor = Brushes.DarkGoldenrod;
             TrayIconWarningLevel = 80;
             UseHotkey = false;
+            LastRunReason = string.Empty;
+            LastRunTimestamp = DateTimeOffset.MinValue;
+            LastRunDurationSeconds = 0;
+            LastRunPhysicalFreedBytes = 0;
+            LastRunVirtualFreedBytes = 0;
+            LastRunMemoryAreas = Enums.Memory.Areas.None;
 
             // User values
             if (!loadUserValues)
@@ -276,6 +294,20 @@ namespace WinMemoryCleaner
                         TrayIconWarningColor = ReadSetting(Helper.NameOf(() => TrayIconWarningColor), defaultWarningColor, value => Convert.ToString(value, _culture).ToBrush(defaultWarningColor), get);
                         TrayIconWarningLevel = ReadSetting(Helper.NameOf(() => TrayIconWarningLevel), TrayIconWarningLevel, value => Convert.ToByte(value, _culture), get);
                         UseHotkey = ReadSetting(Helper.NameOf(() => UseHotkey), UseHotkey, value => Convert.ToBoolean(value, _culture), get);
+                        LastRunReason = ReadSetting(Helper.NameOf(() => LastRunReason), LastRunReason, value => Convert.ToString(value, CultureInfo.InvariantCulture) ?? string.Empty, get);
+                        LastRunTimestamp = ReadSetting(Helper.NameOf(() => LastRunTimestamp), LastRunTimestamp, value =>
+                        {
+                            DateTimeOffset parsed;
+                            return DateTimeOffset.TryParse(Convert.ToString(value, CultureInfo.InvariantCulture), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out parsed) ? parsed : LastRunTimestamp;
+                        }, get);
+                        LastRunDurationSeconds = ReadSetting(Helper.NameOf(() => LastRunDurationSeconds), LastRunDurationSeconds, value => Convert.ToDouble(value, CultureInfo.InvariantCulture), get);
+                        LastRunPhysicalFreedBytes = ReadSetting(Helper.NameOf(() => LastRunPhysicalFreedBytes), LastRunPhysicalFreedBytes, value => Convert.ToInt64(value, CultureInfo.InvariantCulture), get);
+                        LastRunVirtualFreedBytes = ReadSetting(Helper.NameOf(() => LastRunVirtualFreedBytes), LastRunVirtualFreedBytes, value => Convert.ToInt64(value, CultureInfo.InvariantCulture), get);
+                        LastRunMemoryAreas = ReadSetting(Helper.NameOf(() => LastRunMemoryAreas), LastRunMemoryAreas, value =>
+                        {
+                            Enums.Memory.Areas parsed;
+                            return Enum.TryParse(Convert.ToString(value, _culture), out parsed) ? parsed : LastRunMemoryAreas;
+                        }, get);
                     }
                     else
                     {
@@ -390,6 +422,12 @@ namespace WinMemoryCleaner
                         WriteSetting(Helper.NameOf(() => TrayIconWarningColor), TrayIconWarningColor.GetHex(true), set);
                         WriteSetting(Helper.NameOf(() => TrayIconWarningLevel), TrayIconWarningLevel, set);
                         WriteSetting(Helper.NameOf(() => UseHotkey), UseHotkey ? 1 : 0, set);
+                        WriteSetting(Helper.NameOf(() => LastRunReason), LastRunReason ?? string.Empty, set);
+                        WriteSetting(Helper.NameOf(() => LastRunTimestamp), LastRunTimestamp == DateTimeOffset.MinValue ? string.Empty : LastRunTimestamp.ToString("o", CultureInfo.InvariantCulture), set);
+                        WriteSetting(Helper.NameOf(() => LastRunDurationSeconds), LastRunDurationSeconds, set);
+                        WriteSetting(Helper.NameOf(() => LastRunPhysicalFreedBytes), LastRunPhysicalFreedBytes, set);
+                        WriteSetting(Helper.NameOf(() => LastRunVirtualFreedBytes), LastRunVirtualFreedBytes, set);
+                        WriteSetting(Helper.NameOf(() => LastRunMemoryAreas), (int)LastRunMemoryAreas, set);
                     }
                 }
             }
@@ -397,6 +435,17 @@ namespace WinMemoryCleaner
             {
                 Logger.Warning("Failed to open settings key for writing: " + e.GetMessage());
             }
+        }
+
+        public static void RecordLastRun(Enums.Memory.Optimization.Reason reason, DateTimeOffset timestamp, TimeSpan duration, long physicalFreedBytes, long virtualFreedBytes, Enums.Memory.Areas areas)
+        {
+            LastRunReason = reason.ToString();
+            LastRunTimestamp = timestamp;
+            LastRunDurationSeconds = duration.TotalSeconds;
+            LastRunPhysicalFreedBytes = physicalFreedBytes < 0 ? 0 : physicalFreedBytes;
+            LastRunVirtualFreedBytes = virtualFreedBytes < 0 ? 0 : virtualFreedBytes;
+            LastRunMemoryAreas = areas;
+            Save();
         }
     }
 }
