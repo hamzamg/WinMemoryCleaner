@@ -13,6 +13,7 @@ using System.Reflection;
 using System.Threading;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 using WpfApplication = System.Windows.Application;
 
 namespace WinMemoryCleaner
@@ -328,7 +329,7 @@ namespace WinMemoryCleaner
 
                     if (WpfApplication.Current != null)
                     {
-                        WpfApplication.Current.Dispatcher.Invoke((Action)(() => WpfApplication.Current.Resources["FontSize"] = value));
+                        WpfApplication.Current.Dispatcher.BeginInvoke(new Action(() => WpfApplication.Current.Resources["FontSize"] = value), DispatcherPriority.DataBind);
                     }
 
                     RaisePropertyChanged();
@@ -416,10 +417,7 @@ namespace WinMemoryCleaner
 
                     if (OnLanguageChangeCompleted != null)
                     {
-                        WpfApplication.Current.Dispatcher.Invoke((Action)delegate
-                        {
-                            OnLanguageChangeCompleted();
-                        });
+                        WpfApplication.Current.Dispatcher.BeginInvoke(new Action(() => { if (OnLanguageChangeCompleted != null) OnLanguageChangeCompleted(); }), DispatcherPriority.Normal);
                     }
                 }
                 catch (Exception e)
@@ -1338,10 +1336,7 @@ namespace WinMemoryCleaner
 
                         if (OnAddProcessToExclusionListCommandCompleted != null)
                         {
-                            WpfApplication.Current.Dispatcher.Invoke((Action)delegate
-                                    {
-                                        OnAddProcessToExclusionListCommandCompleted();
-                                    });
+                            WpfApplication.Current.Dispatcher.BeginInvoke(new Action(() => { if (OnAddProcessToExclusionListCommandCompleted != null) OnAddProcessToExclusionListCommandCompleted(); }), DispatcherPriority.Normal);
                         }
                     }
                 }
@@ -1675,10 +1670,7 @@ namespace WinMemoryCleaner
 
                 if (OnRemoveProcessFromExclusionListCommandCompleted != null)
                 {
-                    WpfApplication.Current.Dispatcher.Invoke((Action)delegate
-                    {
-                        OnRemoveProcessFromExclusionListCommandCompleted();
-                    });
+                    WpfApplication.Current.Dispatcher.BeginInvoke(new Action(() => { if (OnRemoveProcessFromExclusionListCommandCompleted != null) OnRemoveProcessFromExclusionListCommandCompleted(); }), DispatcherPriority.Normal);
                 }
             }
             finally
@@ -1714,10 +1706,7 @@ namespace WinMemoryCleaner
 
                 if (OnResetSettingsCompleted != null)
                 {
-                    WpfApplication.Current.Dispatcher.Invoke((Action)delegate
-                    {
-                        OnResetSettingsCompleted();
-                    });
+                    WpfApplication.Current.Dispatcher.BeginInvoke(new Action(() => { if (OnResetSettingsCompleted != null) OnResetSettingsCompleted(); }), DispatcherPriority.Normal);
                 }
             }
             finally

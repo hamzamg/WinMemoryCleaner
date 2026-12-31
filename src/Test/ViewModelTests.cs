@@ -11,6 +11,7 @@ using System.Linq;
 using System.Windows.Forms;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Threading;
 
 namespace WinMemoryCleaner.Test
 {
@@ -1241,7 +1242,159 @@ namespace WinMemoryCleaner.Test
                     }
                 }
             }
-        }
+            [Test]
+            public void MainViewModel_PropertyChanged_FromBackgroundThread_IsRaised()
+            {
+                using (var hotkey = new FakeHotkeyService())
+                using (var notification = new FakeNotificationService())
+                using (var vm = new MainViewModel(hotkey, new FakeMemoryService(), notification, new FakeOperatingSystemService()))
+                using (var done = new ManualResetEventSlim(false))
+                {
+                    string propertyName = null;
+
+                    vm.PropertyChanged += (sender, args) =>
+                    {
+                        if (args.PropertyName == "IsBusy")
+                        {
+                            propertyName = args.PropertyName;
+                            done.Set();
+                        }
+                    };
+
+                    ThreadPool.QueueUserWorkItem(_ => vm.IsBusy = true);
+
+                    var dispatcher = System.Windows.Application.Current != null ? System.Windows.Application.Current.Dispatcher : null;
+                    var deadline = DateTime.UtcNow.AddSeconds(2);
+                    while (!done.IsSet && DateTime.UtcNow < deadline)
+                    {
+                        if (dispatcher != null)
+                        {
+                            dispatcher.Invoke(new Action(() => { }), System.Windows.Threading.DispatcherPriority.Background);
+                        }
+
+                        Thread.Sleep(10);
+                    }
+
+                    Assert.IsTrue(done.IsSet);
+                    Assert.AreEqual("IsBusy", propertyName);
+                }
+            }
+
+            [Test]
+            public void MainViewModel_ReinitializeAfterHibernation_FromBackgroundThread_CompletesAndUpdates()
+            {
+                using (var hotkey = new FakeHotkeyService())
+                using (var notification = new FakeNotificationService())
+                using (var vm = new MainViewModel(hotkey, new FakeMemoryService(), notification, new FakeOperatingSystemService()))
+                using (var propertyChanged = new ManualResetEventSlim(false))
+                {
+                    vm.PropertyChanged += (sender, args) =>
+                    {
+                        if (string.IsNullOrEmpty(args.PropertyName))
+                        {
+                            propertyChanged.Set();
+                        }
+                    };
+
+                    Exception backgroundException = null;
+                    var thread = new Thread(() =>
+                    {
+                        try
+                        {
+                            vm.ReinitializeAfterHibernation();
+                        }
+                        catch (Exception ex)
+                        {
+                            backgroundException = ex;
+                        }
+                    });
+
+                    thread.IsBackground = true;
+                    thread.Start();
+
+                    Assert.IsTrue(thread.Join(2000));
+                    Assert.IsNull(backgroundException);
+
+                    var dispatcher = System.Windows.Application.Current != null ? System.Windows.Application.Current.Dispatcher : null;
+                    var deadline = DateTime.UtcNow.AddSeconds(2);
+                    while (!propertyChanged.IsSet && DateTime.UtcNow < deadline)
+                    {
+                        if (dispatcher != null)
+                        {
+                            dispatcher.Invoke(new Action(() => { }), System.Windows.Threading.DispatcherPriority.Background);
+                        }
+
+                        Thread.Sleep(10);
+                    }
+
+                    Assert.IsTrue(propertyChanged.IsSet);
+                    Assert.IsTrue(notification.UpdateCalls > 0);
+                }
+            }
+
+            [Test]
+            public void MainViewModel_ReinitializeAfterHibernation_Watchdog_CompletesWithinBound()
+            {
+                using (var hotkey = new FakeHotkeyService())
+                using (var notification = new FakeNotificationService())
+                using (var vm = new MainViewModel(hotkey, new FakeMemoryService(), notification, new FakeOperatingSystemService()))
+                {
+                    var stopwatch = Stopwatch.StartNew();
+
+                    vm.ReinitializeAfterHibernation();
+
+                    stopwatch.Stop();
+
+                    Assert.Less(stopwatch.ElapsedMilliseconds, 2000);
+                    Assert.IsTrue(notification.UpdateCalls > 0);
+                }
+            }
+
+            [Test]
+            public void MainViewModel_Dispose_CompletesWithinBoundedTime()
+            {
+                var hotkey = new FakeHotkeyService();
+                var notification = new FakeNotificationService();
+                var vm = new MainViewModel(hotkey, new FakeMemoryService(), notification, new FakeOperatingSystemService());
+
+                var stopwatch = Stopwatch.StartNew();
+                vm.Dispose();
+                stopwatch.Stop();
+
+                Assert.Less(stopwatch.ElapsedMilliseconds, 3000);
+            }
+
+            [Test]
+            public void MainViewModel_Dispose_DuringBackgroundReinitialize_CompletesWithoutDeadlock()
+            {
+                var hotkey = new FakeHotkeyService();
+                var notification = new FakeNotificationService();
+                var vm = new MainViewModel(hotkey, new FakeMemoryService(), notification, new FakeOperatingSystemService());
+                using (var start = new ManualResetEventSlim(false))
+                using (var done = new ManualResetEventSlim(false))
+                {
+                    ThreadPool.QueueUserWorkItem(_ =>
+                    {
+                        start.Wait(1000);
+                        try
+                        {
+                            vm.ReinitializeAfterHibernation();
+                        }
+                        catch
+                        {
+                        }
+                        finally
+                        {
+                            done.Set();
+                        }
+                    });
+
+                    start.Set();
+                    vm.Dispose();
+
+                    Assert.IsTrue(done.Wait(3000));
+                }
+            }        }
     }
 }
 
