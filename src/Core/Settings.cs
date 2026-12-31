@@ -40,6 +40,8 @@ namespace WinMemoryCleaner
 
         public static double FontSize { get; set; }
 
+        public static double TrayIconFontSize { get; set; }
+
         public static string Language { get; set; }
 
         public static Enums.Memory.Areas MemoryAreas { get; set; }
@@ -99,6 +101,16 @@ namespace WinMemoryCleaner
         public static long LastRunVirtualFreedBytes { get; set; }
 
         public static Enums.Memory.Areas LastRunMemoryAreas { get; set; }
+
+        internal static double ClampTrayIconFontSize(double size)
+        {
+            if (size < 8)
+            {
+                return 8;
+            }
+
+            return size > 24 ? 24 : size;
+        }
 
         internal static T ReadSetting<T>(string name, T defaultValue, Func<object, T> converter, Func<string, object> getValue)
         {
@@ -161,6 +173,7 @@ namespace WinMemoryCleaner
             CompactMode = false;
             CreateStartMenuShortcut = true;
             FontSize = 14;
+            TrayIconFontSize = 14;
             Language = Constants.Win.Locale.Name.English;
             MemoryAreas = Enums.Memory.Areas.CombinedPageList | Enums.Memory.Areas.RegistryCache | Enums.Memory.Areas.StandbyListLowPriority | Enums.Memory.Areas.SystemFileCache | Enums.Memory.Areas.WorkingSet;
             OptimizationKey = Key.M;
@@ -236,6 +249,7 @@ namespace WinMemoryCleaner
                         CompactMode = ReadSetting(Helper.NameOf(() => CompactMode), CompactMode, value => Convert.ToBoolean(value, _culture), get);
                         CreateStartMenuShortcut = ReadSetting(Helper.NameOf(() => CreateStartMenuShortcut), CreateStartMenuShortcut, value => Convert.ToBoolean(value, _culture), get);
                         FontSize = ReadSetting(Helper.NameOf(() => FontSize), FontSize, value => Convert.ToDouble(value, _culture), get);
+                        TrayIconFontSize = ReadSetting(Helper.NameOf(() => TrayIconFontSize), TrayIconFontSize, value => ClampTrayIconFontSize(Convert.ToDouble(value, _culture)), get);
                         Language = ReadSetting(Helper.NameOf(() => Language), Language, value => Convert.ToString(value, CultureInfo.InvariantCulture), get);
                         MemoryAreas = ReadSetting(Helper.NameOf(() => MemoryAreas), defaultMemoryAreas, value =>
                         {
@@ -399,6 +413,7 @@ namespace WinMemoryCleaner
                         WriteSetting(Helper.NameOf(() => CompactMode), CompactMode ? 1 : 0, set);
                         WriteSetting(Helper.NameOf(() => CreateStartMenuShortcut), CreateStartMenuShortcut ? 1 : 0, set);
                         WriteSetting(Helper.NameOf(() => FontSize), FontSize, set);
+                        WriteSetting(Helper.NameOf(() => TrayIconFontSize), TrayIconFontSize, set);
                         WriteSetting(Helper.NameOf(() => Language), Language, set);
                         WriteSetting(Helper.NameOf(() => MemoryAreas), (int)MemoryAreas, set);
                         WriteSetting(Helper.NameOf(() => OptimizationKey), (int)OptimizationKey, set);

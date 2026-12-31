@@ -269,9 +269,16 @@ namespace WinMemoryCleaner
         {
             try
             {
-                using (var image = new Bitmap(16, 16))
+                var iconSize = SystemInformation.SmallIconSize;
+                var width = iconSize.Width > 0 ? iconSize.Width : 16;
+                var height = iconSize.Height > 0 ? iconSize.Height : 16;
+                var fontSize = (float)Settings.ClampTrayIconFontSize(Settings.TrayIconFontSize);
+
+                fontSize = Math.Max(6F, (fontSize / 16F) * Math.Min(width, height));
+
+                using (var image = new Bitmap(width, height))
                 using (var graphics = Graphics.FromImage(image))
-                using (var font = new Font("Consolas", 14F, FontStyle.Regular, GraphicsUnit.Pixel))
+                using (var font = new Font("Consolas", fontSize, FontStyle.Regular, GraphicsUnit.Pixel))
                 using (var format = new StringFormat())
                 using (var backgroundBrush = GetBackgroundBrush(memory, isOptimizing))
                 using (var textBrush = GetTextBrush(memory, isOptimizing))
@@ -291,10 +298,15 @@ namespace WinMemoryCleaner
                     {
                         using (var path = new GraphicsPath())
                         {
-                            path.AddArc(0, 0, 10, 10, 180, 90);
-                            path.AddArc(5, 0, 10, 10, 270, 90);
-                            path.AddArc(5, 5, 10, 10, 0, 90);
-                            path.AddArc(0, 5, 10, 10, 90, 90);
+                            var radius = Math.Max(4, Math.Min(width, height) * 5 / 8);
+                            var diameter = Math.Max(4, radius);
+                            var right = width - diameter;
+                            var bottom = height - diameter;
+
+                            path.AddArc(0, 0, diameter, diameter, 180, 90);
+                            path.AddArc(right, 0, diameter, diameter, 270, 90);
+                            path.AddArc(right, bottom, diameter, diameter, 0, 90);
+                            path.AddArc(0, bottom, diameter, diameter, 90, 90);
                             path.CloseFigure();
 
                             graphics.FillPath(backgroundBrush, path);
@@ -302,7 +314,7 @@ namespace WinMemoryCleaner
                     }
 
                     // Draw text
-                    graphics.DrawString(string.Format(CultureInfo.InvariantCulture, "{0:00}", memory.Physical.Used.Percentage == 100 ? 99 : memory.Physical.Used.Percentage), font, textBrush, 8F, 9F, format);
+                    graphics.DrawString(string.Format(CultureInfo.InvariantCulture, "{0:00}", memory.Physical.Used.Percentage == 100 ? 99 : memory.Physical.Used.Percentage), font, textBrush, width / 2F, (height / 2F) + 1F, format);
 
                     var handle = image.GetHicon();
 
@@ -368,6 +380,29 @@ namespace WinMemoryCleaner
             }
         }
 
+        internal static string BuildTrayText(string optimizingText, string physicalMemoryLabel, byte physicalUsedPercentage, string virtualMemoryLabel, byte virtualUsedPercentage, bool showVirtualMemory, bool isOptimizing, CultureInfo culture)
+        {
+            string text;
+
+            if (isOptimizing)
+            {
+                text = (optimizingText ?? string.Empty).ToUpper(culture ?? CultureInfo.InvariantCulture);
+            }
+            else
+            {
+                text = showVirtualMemory
+                    ? string.Format(culture ?? CultureInfo.InvariantCulture, "{0}: {1}%{2}{3}: {4}%", physicalMemoryLabel, physicalUsedPercentage, Environment.NewLine, virtualMemoryLabel, virtualUsedPercentage)
+                    : string.Format(culture ?? CultureInfo.InvariantCulture, "{0}: {1}%", physicalMemoryLabel, physicalUsedPercentage);
+            }
+
+            if (text.Length > 63)
+            {
+                text = text.Substring(0, 63);
+            }
+
+            return text;
+        }
+
         /// <summary>Gets the tray icon tooltip text based on memory usage and optimization state</summary>
         /// <param name="memory">The memory information</param>
         /// <param name="isOptimizing">if set to <c>true</c> the system is optimizing</param>
@@ -376,26 +411,7 @@ namespace WinMemoryCleaner
         {
             try
             {
-                string text;
-
-                if (isOptimizing)
-                {
-                    text = Localizer.String.Optimizing.ToUpper(Localizer.Culture);
-                }
-                else
-                {
-                    text = Settings.ShowVirtualMemory
-                        ? string.Format(Localizer.Culture, "{0}: {1}%{2}{3}: {4}%", Localizer.String.PhysicalMemory, memory.Physical.Used.Percentage, Environment.NewLine, Localizer.String.VirtualMemory, memory.Virtual.Used.Percentage)
-                        : string.Format(Localizer.Culture, "{0}: {1}%", Localizer.String.PhysicalMemory, memory.Physical.Used.Percentage);
-                }
-
-                // Truncate to 63 characters
-                if (text.Length > 63)
-                {
-                    text = text.Substring(0, 63);
-                }
-
-                return text;
+                return BuildTrayText(Localizer.String.Optimizing, Localizer.String.PhysicalMemory, (byte)memory.Physical.Used.Percentage, Localizer.String.VirtualMemory, (byte)memory.Virtual.Used.Percentage, Settings.ShowVirtualMemory, isOptimizing, Localizer.Culture);
             }
             catch
             {

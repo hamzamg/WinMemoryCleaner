@@ -2929,6 +2929,39 @@ namespace WinMemoryCleaner.Test
                 Assert.IsNull(MainViewModel.GetBetaTitleSuffix(false, "   "));
                 Assert.IsNull(MainViewModel.GetBetaTitleSuffix(false, "3.0.9.0"));
             }
+
+            [Test]
+            public void NotificationService_BuildTrayText_Respects63CharacterLimitAcrossLocales()
+            {
+                var original = Localizer.Language;
+                try
+                {
+                    foreach (var language in Localizer.Languages)
+                    {
+                        Localizer.Language = language;
+
+                        var normal = NotificationService.BuildTrayText(Localizer.String.Optimizing, Localizer.String.PhysicalMemory, 100, Localizer.String.VirtualMemory, 100, false, false, Localizer.Culture);
+                        var withVirtual = NotificationService.BuildTrayText(Localizer.String.Optimizing, Localizer.String.PhysicalMemory, 100, Localizer.String.VirtualMemory, 100, true, false, Localizer.Culture);
+                        var optimizing = NotificationService.BuildTrayText(Localizer.String.Optimizing, Localizer.String.PhysicalMemory, 100, Localizer.String.VirtualMemory, 100, true, true, Localizer.Culture);
+
+                        Assert.LessOrEqual(normal.Length, 63, language.EnglishName + " normal");
+                        Assert.LessOrEqual(withVirtual.Length, 63, language.EnglishName + " virtual");
+                        Assert.LessOrEqual(optimizing.Length, 63, language.EnglishName + " optimizing");
+                    }
+                }
+                finally
+                {
+                    Localizer.Language = original;
+                }
+            }
+
+            [Test]
+            public void Settings_ClampTrayIconFontSize_EnforcesBounds()
+            {
+                Assert.AreEqual(8d, Settings.ClampTrayIconFontSize(1d));
+                Assert.AreEqual(14d, Settings.ClampTrayIconFontSize(14d));
+                Assert.AreEqual(24d, Settings.ClampTrayIconFontSize(200d));
+            }
         }
 
         [Serializable]
@@ -2987,4 +3020,3 @@ namespace WinMemoryCleaner.Test
         }
     }
 }
-

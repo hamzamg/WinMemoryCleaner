@@ -59,7 +59,8 @@ namespace WinMemoryCleaner
                 {
                     using (var stream = OpenResourceStream(GetIconFileName(theme)))
                     {
-                        icon = new Icon(stream);
+                        var size = System.Windows.Forms.SystemInformation.SmallIconSize;
+                        icon = size.Width > 0 && size.Height > 0 ? new System.Drawing.Icon(stream, size) : new System.Drawing.Icon(stream);
                     }
                 }
                 catch (Exception e)
