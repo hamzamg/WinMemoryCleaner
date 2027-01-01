@@ -380,6 +380,23 @@ All optimization activities and essential operations are logged to the Windows E
 - **Parallels Coherence (`#175`):** When WPF throws `ArgumentException` while showing the main window (`VisualTarget` root already has a parent), `src/App.xaml.cs` logs `Recreating main window after visual target error (Parallels Coherence compatibility).` and recreates the window. A Coherence smoke test is still required.
 - **Startup visibility / disappearance (`#226`):** Startup logs `Startup visibility state: StartMinimized=..., Visibility=..., PositionLeft=..., PositionTop=...` with stable Event IDs `100`–`103` and invariant single-line JSON optimization entries. If the app disappears after a Windows update, collect those Event Viewer entries, check for the `Startup task points to an unexpected executable` warning, and verify the scheduled task's `<Command>` points to the current executable before concluding whether the regression reproduces.
 
+### ⏱️ Opt-in Guarded Trigger Window & Process Trigger (`#109`, `#143`, `#200`)
+
+Both controls are **disabled by default** under `HKLM\SOFTWARE\WinMemoryCleaner` (Administrator writes) and never expose arbitrary minute-level intervals (`#52`/`#104` remain declined):
+
+- `EnableGuardedTriggerWindow` (`DWORD 1`) restricts scheduled/low-memory auto-optimization to `GuardedTriggerWindowStartHour`–`GuardedTriggerWindowEndHour` (0–23, wrap-around supported such as `22`→`6`; equal values mean all hours). Opt-in scheduling also enforces a fixed 15-minute cooldown, skips when an excluded process is in the foreground, and skips when free physical memory is below 5% or counters are unavailable.
+- `EnableProcessTrigger` (`DWORD 1`) with `ProcessTriggerNames` (comma/semicolon-separated executable basenames, up to 8, no paths or wildcards) triggers an optimization with `Manual` reason after a fixed 10-second startup delay, capped at 3 triggers per hour and subject to the same cooldown, foreground, and paging-cost guards.
+
+Example (Administrator PowerShell):
+
+```powershell
+Set-ItemProperty 'HKLM:\SOFTWARE\WinMemoryCleaner' -Name EnableGuardedTriggerWindow -Value 1 -Type DWord
+Set-ItemProperty 'HKLM:\SOFTWARE\WinMemoryCleaner' -Name GuardedTriggerWindowStartHour -Value 9 -Type DWord
+Set-ItemProperty 'HKLM:\SOFTWARE\WinMemoryCleaner' -Name GuardedTriggerWindowEndHour -Value 17 -Type DWord
+Set-ItemProperty 'HKLM:\SOFTWARE\WinMemoryCleaner' -Name EnableProcessTrigger -Value 1 -Type DWord
+Set-ItemProperty 'HKLM:\SOFTWARE\WinMemoryCleaner' -Name ProcessTriggerNames -Value 'Game,Notepad' -Type String
+```
+
 ## 🛠️ Complementary Tools
 
 While **Windows Memory Cleaner** excels at efficiently managing and freeing up memory, the following tools can provide even deeper insights into your system's memory usage and help with advanced troubleshooting:

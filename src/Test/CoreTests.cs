@@ -3034,6 +3034,124 @@ namespace WinMemoryCleaner.Test
             }
         }
 
+        [TestFixture]
+        public class GuardedTriggerPolicyTests
+        {
+            [Test]
+            public void IsWithinTriggerWindow_SameStartAndEndOrInvalidHours_ReturnsExpected()
+            {
+                var now = new DateTimeOffset(2027, 1, 1, 14, 30, 0, TimeSpan.Zero);
+
+                Assert.IsTrue(AutoOptimizationPolicy.IsWithinTriggerWindow(now, 0, 0));
+                Assert.IsFalse(AutoOptimizationPolicy.IsWithinTriggerWindow(now, -1, 17));
+                Assert.IsFalse(AutoOptimizationPolicy.IsWithinTriggerWindow(now, 9, 24));
+            }
+
+            [Test]
+            public void IsWithinTriggerWindow_SameDayAndWrapAround_RespectsBoundaries()
+            {
+                var morning = new DateTimeOffset(2027, 1, 1, 8, 59, 0, TimeSpan.Zero);
+                var noon = new DateTimeOffset(2027, 1, 1, 12, 0, 0, TimeSpan.Zero);
+                var evening = new DateTimeOffset(2027, 1, 1, 17, 0, 0, TimeSpan.Zero);
+                var night = new DateTimeOffset(2027, 1, 1, 23, 0, 0, TimeSpan.Zero);
+                var early = new DateTimeOffset(2027, 1, 1, 3, 0, 0, TimeSpan.Zero);
+
+                Assert.IsFalse(AutoOptimizationPolicy.IsWithinTriggerWindow(morning, 9, 17));
+                Assert.IsTrue(AutoOptimizationPolicy.IsWithinTriggerWindow(noon, 9, 17));
+                Assert.IsFalse(AutoOptimizationPolicy.IsWithinTriggerWindow(evening, 9, 17));
+                Assert.IsTrue(AutoOptimizationPolicy.IsWithinTriggerWindow(night, 22, 6));
+                Assert.IsTrue(AutoOptimizationPolicy.IsWithinTriggerWindow(early, 22, 6));
+                Assert.IsFalse(AutoOptimizationPolicy.IsWithinTriggerWindow(noon, 22, 6));
+            }
+
+            [Test]
+            public void IsTriggerGuardSatisfied_CooldownForegroundPagingAndClockSkew_Enforced()
+            {
+                var now = new DateTimeOffset(2027, 1, 1, 12, 0, 0, TimeSpan.Zero);
+                var beforeCooldown = now.AddMinutes(-Constants.App.GuardedTriggerCooldownMinutes + 1);
+                var atCooldown = now.AddMinutes(-Constants.App.GuardedTriggerCooldownMinutes);
+
+                Assert.IsTrue(AutoOptimizationPolicy.IsTriggerGuardSatisfied(now, DateTimeOffset.MinValue, false, false));
+                Assert.IsFalse(AutoOptimizationPolicy.IsTriggerGuardSatisfied(now, beforeCooldown, false, false));
+                Assert.IsTrue(AutoOptimizationPolicy.IsTriggerGuardSatisfied(now, atCooldown, false, false));
+                Assert.IsFalse(AutoOptimizationPolicy.IsTriggerGuardSatisfied(now, atCooldown, true, false));
+                Assert.IsFalse(AutoOptimizationPolicy.IsTriggerGuardSatisfied(now, atCooldown, false, true));
+                Assert.IsFalse(AutoOptimizationPolicy.IsTriggerGuardSatisfied(now, now.AddMinutes(1), false, false));
+            }
+
+            [Test]
+            public void ParseProcessTriggerNames_NormalizesAndRejectsUnsafeEntries()
+            {
+                var configured = "C:\\Apps\\Game.exe; *.exe; notepad.exe,Game.EXE, |..|" + string.Join(",", Enumerable.Range(1, 12).Select(i => "App" + i + ".exe"));
+
+                var names = AutoOptimizationPolicy.ParseProcessTriggerNames(configured);
+
+                Assert.AreEqual(Constants.App.MaximumProcessTriggerNames, names.Count);
+                Assert.AreEqual("Game", names[0]);
+                Assert.AreEqual("notepad", names[1]);
+                Assert.AreEqual(new HashSet<string>(names, StringComparer.OrdinalIgnoreCase).Count, names.Count);
+                Assert.IsTrue(names.All(name => name.IndexOfAny(new[] { '*', '\\', '/' }) < 0 && !name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)));
+                Assert.AreEqual("App1", names[2]);
+                Assert.AreEqual("Notepad", Settings.NormalizeProcessTriggerNames("Notepad.EXE; notepad,*.exe"));
+                Assert.AreEqual(0, Settings.ClampHour(-5));
+                Assert.AreEqual(23, Settings.ClampHour(99));
+                Assert.AreEqual(14, Settings.ClampHour(14));
+            }
+
+            [Test]
+            public void TryConsumeProcessTrigger_StartupDelayAndRunCount_Enforced()
+            {
+                var start = new DateTimeOffset(2027, 1, 1, 12, 0, 0, TimeSpan.Zero);
+                var configured = new[] { "Game" };
+                var pending = new Dictionary<string, DateTimeOffset>(StringComparer.OrdinalIgnoreCase);
+                var recentRuns = new List<DateTimeOffset>();
+
+                Assert.IsFalse(AutoOptimizationPolicy.TryConsumeProcessTrigger(pending, recentRuns, configured, new[] { "Game" }, start));
+                Assert.IsFalse(AutoOptimizationPolicy.TryConsumeProcessTrigger(pending, recentRuns, configured, new[] { "Game" }, start.AddSeconds(Constants.App.ProcessTriggerStartupDelaySeconds - 1)));
+                Assert.IsTrue(AutoOptimizationPolicy.TryConsumeProcessTrigger(pending, recentRuns, configured, new[] { "Game" }, start.AddSeconds(Constants.App.ProcessTriggerStartupDelaySeconds)));
+                Assert.AreEqual(1, recentRuns.Count);
+
+                for (var i = 1; i < Constants.App.ProcessTriggerMaxRunsPerHour; i++)
+                {
+                    var cycle = start.AddMinutes(i * 2);
+                    Assert.IsFalse(AutoOptimizationPolicy.TryConsumeProcessTrigger(pending, recentRuns, configured, new string[0], cycle));
+                    Assert.IsFalse(AutoOptimizationPolicy.TryConsumeProcessTrigger(pending, recentRuns, configured, new[] { "game" }, cycle.AddSeconds(1)));
+                    Assert.IsTrue(AutoOptimizationPolicy.TryConsumeProcessTrigger(pending, recentRuns, configured, new[] { "Game" }, cycle.AddSeconds(Constants.App.ProcessTriggerStartupDelaySeconds + 1)));
+                }
+
+                var capped = start.AddMinutes(Constants.App.ProcessTriggerMaxRunsPerHour * 2);
+                Assert.IsFalse(AutoOptimizationPolicy.TryConsumeProcessTrigger(pending, recentRuns, configured, new string[0], capped));
+                Assert.IsFalse(AutoOptimizationPolicy.TryConsumeProcessTrigger(pending, recentRuns, configured, new[] { "Game" }, capped.AddSeconds(Constants.App.ProcessTriggerStartupDelaySeconds + 1)));
+                Assert.AreEqual(Constants.App.ProcessTriggerMaxRunsPerHour, recentRuns.Count);
+
+                var afterWindow = start.AddHours(2);
+                Assert.IsFalse(AutoOptimizationPolicy.TryConsumeProcessTrigger(pending, recentRuns, configured, new string[0], afterWindow));
+                Assert.IsFalse(AutoOptimizationPolicy.TryConsumeProcessTrigger(pending, recentRuns, configured, new[] { "Game" }, afterWindow.AddSeconds(1)));
+                Assert.IsTrue(AutoOptimizationPolicy.TryConsumeProcessTrigger(pending, recentRuns, configured, new[] { "Game" }, afterWindow.AddSeconds(Constants.App.ProcessTriggerStartupDelaySeconds + 1)));
+            }
+
+            [Test]
+            public void GuardedTriggerSettings_DefaultToDisabled()
+            {
+                var load = typeof(Settings).GetMethod("Load", BindingFlags.NonPublic | BindingFlags.Static);
+
+                try
+                {
+                    load.Invoke(null, new object[] { false });
+
+                    Assert.IsFalse(Settings.EnableGuardedTriggerWindow);
+                    Assert.IsFalse(Settings.EnableProcessTrigger);
+                    Assert.AreEqual(0, Settings.GuardedTriggerWindowStartHour);
+                    Assert.AreEqual(0, Settings.GuardedTriggerWindowEndHour);
+                    Assert.AreEqual(string.Empty, Settings.ProcessTriggerNames);
+                }
+                finally
+                {
+                    load.Invoke(null, new object[] { true });
+                }
+            }
+        }
+
         [Serializable]
         public sealed class ThrowingMessageException : Exception
         {

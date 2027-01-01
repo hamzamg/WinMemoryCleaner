@@ -53,6 +53,9 @@ namespace WinMemoryCleaner
         [return: MarshalAs(UnmanagedType.Bool)]
         internal static extern bool FlushFileBuffers(SafeFileHandle hFile);
 
+        [DllImport("user32.dll", SetLastError = true)]
+        internal static extern IntPtr GetForegroundWindow();
+
         [DllImport("psapi.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
         internal static extern bool GetPerformanceInfo(out Structs.Win.PerformanceInformation performanceInformation, uint cb);

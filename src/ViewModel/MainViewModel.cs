@@ -29,6 +29,7 @@ namespace WinMemoryCleaner
         private bool _isReiniziliating;
         private DateTimeOffset _lastAutoOptimizationByInterval = DateTimeOffset.Now;
         private DateTimeOffset _lastAutoOptimizationByMemoryUsage = DateTimeOffset.Now;
+        private DateTimeOffset _lastGuardedTrigger = DateTimeOffset.MinValue;
         private readonly object _lockObject = new object();
         private ObservableCollection<ObservableItem<bool>> _memoryAreaItems;
         private readonly IMemoryService _memoryService;
@@ -36,6 +37,8 @@ namespace WinMemoryCleaner
         private string _optimizationProgressStep = Localizer.String.Optimize;
         private byte _optimizationProgressTotal = byte.MaxValue;
         private byte _optimizationProgressValue = byte.MinValue;
+        private readonly IDictionary<string, DateTimeOffset> _processTriggerPendingStarts = new Dictionary<string, DateTimeOffset>(StringComparer.OrdinalIgnoreCase);
+        private readonly IList<DateTimeOffset> _processTriggerRecentRuns = new List<DateTimeOffset>();
         private string _selectedProcess;
         private ObservableCollection<ObservableItem<bool>> _trayIconItems;
 
@@ -1390,6 +1393,81 @@ namespace WinMemoryCleaner
             }
         }
 
+        private static IList<string> GetRunningProcessNames(IEnumerable<string> configuredNames)
+        {
+            var running = new List<string>();
+
+            foreach (var name in configuredNames)
+            {
+                var processes = Process.GetProcessesByName(name);
+
+                try
+                {
+                    if (processes.Length > 0 && !running.Contains(name, StringComparer.OrdinalIgnoreCase))
+                    {
+                        running.Add(name);
+                    }
+                }
+                catch (Exception e)
+                {
+                    Logger.Debug(e);
+                }
+                finally
+                {
+                    foreach (var process in processes)
+                    {
+                        process.Dispose();
+                    }
+                }
+            }
+
+            return running;
+        }
+
+        private static bool IsForegroundProcessGuarded()
+        {
+            try
+            {
+                var handle = NativeMethods.GetForegroundWindow();
+
+                if (handle == IntPtr.Zero)
+                {
+                    return false;
+                }
+
+                int processId;
+                var threadId = NativeMethods.GetWindowThreadProcessId(handle, out processId);
+
+                if (threadId == 0 || processId <= 0)
+                {
+                    return false;
+                }
+
+                using (var process = Process.GetProcessById(processId))
+                {
+                    var name = Settings.NormalizeProcessExclusionName(process.ProcessName);
+                    return !string.IsNullOrEmpty(name) && Settings.ProcessExclusionList.Contains(name);
+                }
+            }
+            catch (Exception e)
+            {
+                Logger.Debug(e);
+                return false;
+            }
+        }
+
+        private bool IsPagingCostHigh()
+        {
+            var memory = Computer.Memory;
+
+            return memory == null ||
+                memory.Physical == null ||
+                memory.Virtual == null ||
+                memory.Physical.Total.Bytes <= 0 ||
+                memory.Physical.Free.Percentage < Constants.App.MinimumGuardedFreeMemoryPercent ||
+                memory.Virtual.Total.Bytes <= 0;
+        }
+
         private void MonitorApp(CancellationToken cancellationToken)
         {
             while (!cancellationToken.IsCancellationRequested)
@@ -1420,33 +1498,70 @@ namespace WinMemoryCleaner
                     App.SetPriority(Settings.RunOnPriority);
 
                     // Auto Optimization
+                    var now = DateTimeOffset.Now;
+                    var guardedWindow = Settings.EnableGuardedTriggerWindow;
+                    var processTriggerEnabled = Settings.EnableProcessTrigger;
+                    var needGuards = guardedWindow || processTriggerEnabled;
+                    var guardSatisfied = AutoOptimizationPolicy.IsTriggerGuardSatisfied(
+                        now,
+                        _lastGuardedTrigger,
+                        needGuards && IsForegroundProcessGuarded(),
+                        needGuards && IsPagingCostHigh());
+                    var windowAllows = !guardedWindow || AutoOptimizationPolicy.IsWithinTriggerWindow(now, Settings.GuardedTriggerWindowStartHour, Settings.GuardedTriggerWindowEndHour);
+                    var processTriggered = false;
+
+                    if (processTriggerEnabled)
+                    {
+                        var configured = AutoOptimizationPolicy.ParseProcessTriggerNames(Settings.ProcessTriggerNames);
+                        var running = GetRunningProcessNames(configured);
+
+                        lock (_lockObject)
+                        {
+                            processTriggered = AutoOptimizationPolicy.TryConsumeProcessTrigger(_processTriggerPendingStarts, _processTriggerRecentRuns, configured, running, now);
+                        }
+                    }
+
                     lock (_lockObject)
                     {
-                        if (CanOptimize)
+                        if (CanOptimize && windowAllows)
                         {
-                            var now = DateTimeOffset.Now;
-                            var reason = AutoOptimizationPolicy.GetTriggerReason(
-                                Settings.AutoOptimizationInterval,
-                                _lastAutoOptimizationByInterval,
-                                Settings.AutoOptimizationMemoryUsage,
-                                (int)Computer.Memory.Physical.Free.Percentage,
-                                _lastAutoOptimizationByMemoryUsage,
-                                now);
-
-                            if (reason.HasValue)
+                            if (processTriggered && guardSatisfied)
                             {
-                                OptimizeAsync(reason.Value);
-
-                                if (reason.Value == Enums.Memory.Optimization.Reason.Schedule)
-                                {
-                                    _lastAutoOptimizationByInterval = now;
-                                }
-                                else
-                                {
-                                    _lastAutoOptimizationByMemoryUsage = now;
-                                }
-
+                                _lastGuardedTrigger = now;
+                                OptimizeAsync(Enums.Memory.Optimization.Reason.Manual);
                                 continue;
+                            }
+
+                            if (!guardedWindow || guardSatisfied)
+                            {
+                                var reason = AutoOptimizationPolicy.GetTriggerReason(
+                                    Settings.AutoOptimizationInterval,
+                                    _lastAutoOptimizationByInterval,
+                                    Settings.AutoOptimizationMemoryUsage,
+                                    (int)Computer.Memory.Physical.Free.Percentage,
+                                    _lastAutoOptimizationByMemoryUsage,
+                                    now);
+
+                                if (reason.HasValue)
+                                {
+                                    if (guardedWindow)
+                                    {
+                                        _lastGuardedTrigger = now;
+                                    }
+
+                                    OptimizeAsync(reason.Value);
+
+                                    if (reason.Value == Enums.Memory.Optimization.Reason.Schedule)
+                                    {
+                                        _lastAutoOptimizationByInterval = now;
+                                    }
+                                    else
+                                    {
+                                        _lastAutoOptimizationByMemoryUsage = now;
+                                    }
+
+                                    continue;
+                                }
                             }
                         }
                     }
