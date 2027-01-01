@@ -14,14 +14,22 @@ namespace WinMemoryCleaner
             public const int AutoOptimizationMemoryUsageInterval = 5; // Minute
             public const int AutoUpdateInterval = 24; // Hour
             public const string CodeSigningEku = "1.3.6.1.5.5.7.3.3";
+            public const int DiagnosticsHistoryLimit = 24;
+            public const double DiagnosticsSparklineHeight = 36;
+            public const double DiagnosticsSparklineWidth = 240;
             public const string EmbeddedResourcePath = "WinMemoryCleaner.Resources.";
             public const string EmbeddedResourcePathExtension = ".json";
+            public const int GuardedTriggerCooldownMinutes = 15;
             public const string HeaderIconResourceKey = "ApplicationHeaderIcon";
             public const string Id = "C7F29A45-8B3E-4D2F-9A1C-5E7B2D4F8C6A";
             public const string KeyFile = "WinMemoryCleaner.snk";
             public const string License = "GPL-3.0";
             public const string LocalizationResourcePath = EmbeddedResourcePath + "Localization.";
+            public const int MaximumProcessTriggerNames = 8;
+            public const int MinimumGuardedFreeMemoryPercent = 5;
             public const string Name = "WinMemoryCleaner";
+            public const int ProcessTriggerMaxRunsPerHour = 3;
+            public const int ProcessTriggerStartupDelaySeconds = 10;
             public const string Shortcut = "Windows Memory Cleaner.lnk";
             public const string SignerSubject = "CN=SignPath Foundation, O=SignPath Foundation, L=Lewes, S=Delaware, C=US";
             public const string ThemesResourcePath = EmbeddedResourcePath + "Themes.";

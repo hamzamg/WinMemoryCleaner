@@ -39,7 +39,17 @@ namespace WinMemoryCleaner
 
         public static bool CreateStartMenuShortcut { get; set; }
 
+        public static bool EnableDiagnosticsPanel { get; set; }
+
+        public static bool EnableGuardedTriggerWindow { get; set; }
+
+        public static bool EnableProcessTrigger { get; set; }
+
         public static double FontSize { get; set; }
+
+        public static int GuardedTriggerWindowEndHour { get; set; }
+
+        public static int GuardedTriggerWindowStartHour { get; set; }
 
         public static double TrayIconFontSize { get; set; }
 
@@ -91,6 +101,8 @@ namespace WinMemoryCleaner
 
         public static bool UseHotkey { get; set; }
 
+        public static string ProcessTriggerNames { get; set; }
+
         public static string LastRunReason { get; set; }
 
         public static DateTimeOffset LastRunTimestamp { get; set; }
@@ -102,6 +114,21 @@ namespace WinMemoryCleaner
         public static long LastRunVirtualFreedBytes { get; set; }
 
         public static Enums.Memory.Areas LastRunMemoryAreas { get; set; }
+
+        internal static int ClampHour(int hour)
+        {
+            if (hour < 0)
+            {
+                return 0;
+            }
+
+            return hour > 23 ? 23 : hour;
+        }
+
+        internal static string NormalizeProcessTriggerNames(string names)
+        {
+            return string.Join(",", AutoOptimizationPolicy.ParseProcessTriggerNames(names));
+        }
 
         internal static double ClampTrayIconFontSize(double size)
         {
@@ -205,7 +232,12 @@ namespace WinMemoryCleaner
             CloseToTheNotificationArea = false;
             CompactMode = false;
             CreateStartMenuShortcut = true;
+            EnableDiagnosticsPanel = false;
+            EnableGuardedTriggerWindow = false;
+            EnableProcessTrigger = false;
             FontSize = 14;
+            GuardedTriggerWindowEndHour = 0;
+            GuardedTriggerWindowStartHour = 0;
             TrayIconFontSize = 14;
             Language = Constants.Win.Locale.Name.English;
             MemoryAreas = Enums.Memory.Areas.CombinedPageList | Enums.Memory.Areas.RegistryCache | Enums.Memory.Areas.StandbyListLowPriority | Enums.Memory.Areas.SystemFileCache | Enums.Memory.Areas.WorkingSet;
@@ -231,6 +263,7 @@ namespace WinMemoryCleaner
             TrayIconWarningColor = Brushes.DarkGoldenrod;
             TrayIconWarningLevel = 80;
             UseHotkey = false;
+            ProcessTriggerNames = string.Empty;
             LastRunReason = string.Empty;
             LastRunTimestamp = DateTimeOffset.MinValue;
             LastRunDurationSeconds = 0;
@@ -281,7 +314,12 @@ namespace WinMemoryCleaner
                         CloseToTheNotificationArea = ReadSetting(Helper.NameOf(() => CloseToTheNotificationArea), CloseToTheNotificationArea, value => Convert.ToBoolean(value, _culture), get);
                         CompactMode = ReadSetting(Helper.NameOf(() => CompactMode), CompactMode, value => Convert.ToBoolean(value, _culture), get);
                         CreateStartMenuShortcut = ReadSetting(Helper.NameOf(() => CreateStartMenuShortcut), CreateStartMenuShortcut, value => Convert.ToBoolean(value, _culture), get);
+                        EnableDiagnosticsPanel = ReadSetting(Helper.NameOf(() => EnableDiagnosticsPanel), EnableDiagnosticsPanel, value => Convert.ToBoolean(value, _culture), get);
+                        EnableGuardedTriggerWindow = ReadSetting(Helper.NameOf(() => EnableGuardedTriggerWindow), EnableGuardedTriggerWindow, value => Convert.ToBoolean(value, _culture), get);
+                        EnableProcessTrigger = ReadSetting(Helper.NameOf(() => EnableProcessTrigger), EnableProcessTrigger, value => Convert.ToBoolean(value, _culture), get);
                         FontSize = ReadSetting(Helper.NameOf(() => FontSize), FontSize, value => Convert.ToDouble(value, _culture), get);
+                        GuardedTriggerWindowEndHour = ReadSetting(Helper.NameOf(() => GuardedTriggerWindowEndHour), GuardedTriggerWindowEndHour, value => ClampHour(Convert.ToInt32(value, _culture)), get);
+                        GuardedTriggerWindowStartHour = ReadSetting(Helper.NameOf(() => GuardedTriggerWindowStartHour), GuardedTriggerWindowStartHour, value => ClampHour(Convert.ToInt32(value, _culture)), get);
                         TrayIconFontSize = ReadSetting(Helper.NameOf(() => TrayIconFontSize), TrayIconFontSize, value => ClampTrayIconFontSize(Convert.ToDouble(value, _culture)), get);
                         Language = ReadSetting(Helper.NameOf(() => Language), Language, value => Convert.ToString(value, CultureInfo.InvariantCulture), get);
                         MemoryAreas = ReadSetting(Helper.NameOf(() => MemoryAreas), defaultMemoryAreas, value =>
@@ -341,6 +379,7 @@ namespace WinMemoryCleaner
                         TrayIconWarningColor = ReadSetting(Helper.NameOf(() => TrayIconWarningColor), defaultWarningColor, value => Convert.ToString(value, _culture).ToBrush(defaultWarningColor), get);
                         TrayIconWarningLevel = ReadSetting(Helper.NameOf(() => TrayIconWarningLevel), TrayIconWarningLevel, value => Convert.ToByte(value, _culture), get);
                         UseHotkey = ReadSetting(Helper.NameOf(() => UseHotkey), UseHotkey, value => Convert.ToBoolean(value, _culture), get);
+                        ProcessTriggerNames = ReadSetting(Helper.NameOf(() => ProcessTriggerNames), ProcessTriggerNames, value => NormalizeProcessTriggerNames(Convert.ToString(value, CultureInfo.InvariantCulture)), get);
                         LastRunReason = ReadSetting(Helper.NameOf(() => LastRunReason), LastRunReason, value => Convert.ToString(value, CultureInfo.InvariantCulture) ?? string.Empty, get);
                         LastRunTimestamp = ReadSetting(Helper.NameOf(() => LastRunTimestamp), LastRunTimestamp, value =>
                         {
@@ -450,7 +489,12 @@ namespace WinMemoryCleaner
                         WriteSetting(Helper.NameOf(() => CloseToTheNotificationArea), CloseToTheNotificationArea ? 1 : 0, set);
                         WriteSetting(Helper.NameOf(() => CompactMode), CompactMode ? 1 : 0, set);
                         WriteSetting(Helper.NameOf(() => CreateStartMenuShortcut), CreateStartMenuShortcut ? 1 : 0, set);
+                        WriteSetting(Helper.NameOf(() => EnableDiagnosticsPanel), EnableDiagnosticsPanel ? 1 : 0, set);
+                        WriteSetting(Helper.NameOf(() => EnableGuardedTriggerWindow), EnableGuardedTriggerWindow ? 1 : 0, set);
+                        WriteSetting(Helper.NameOf(() => EnableProcessTrigger), EnableProcessTrigger ? 1 : 0, set);
                         WriteSetting(Helper.NameOf(() => FontSize), FontSize, set);
+                        WriteSetting(Helper.NameOf(() => GuardedTriggerWindowEndHour), GuardedTriggerWindowEndHour, set);
+                        WriteSetting(Helper.NameOf(() => GuardedTriggerWindowStartHour), GuardedTriggerWindowStartHour, set);
                         WriteSetting(Helper.NameOf(() => TrayIconFontSize), TrayIconFontSize, set);
                         WriteSetting(Helper.NameOf(() => Language), Language, set);
                         WriteSetting(Helper.NameOf(() => MemoryAreas), (int)MemoryAreas, set);
@@ -475,6 +519,7 @@ namespace WinMemoryCleaner
                         WriteSetting(Helper.NameOf(() => TrayIconWarningColor), TrayIconWarningColor.GetHex(true), set);
                         WriteSetting(Helper.NameOf(() => TrayIconWarningLevel), TrayIconWarningLevel, set);
                         WriteSetting(Helper.NameOf(() => UseHotkey), UseHotkey ? 1 : 0, set);
+                        WriteSetting(Helper.NameOf(() => ProcessTriggerNames), NormalizeProcessTriggerNames(ProcessTriggerNames), set);
                         WriteSetting(Helper.NameOf(() => LastRunReason), LastRunReason ?? string.Empty, set);
                         WriteSetting(Helper.NameOf(() => LastRunTimestamp), LastRunTimestamp == DateTimeOffset.MinValue ? string.Empty : LastRunTimestamp.ToString("o", CultureInfo.InvariantCulture), set);
                         WriteSetting(Helper.NameOf(() => LastRunDurationSeconds), LastRunDurationSeconds, set);

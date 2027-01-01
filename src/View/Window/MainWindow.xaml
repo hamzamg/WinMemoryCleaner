@@ -805,6 +805,7 @@
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
                 <!-- Memory Stats -->
                 <GroupBox Grid.Column="0"
@@ -1156,6 +1157,32 @@
                                    VerticalAlignment="Center" />
                     </StackPanel>
                 </Grid>
+                <!-- Opt-in Diagnostics Panel -->
+                <GroupBox Grid.Column="0"
+                          Grid.Row="3"
+                          HeaderTemplate="{x:Null}"
+                          Margin="0, 5, 0, 0"
+                          Visibility="{Binding EnableDiagnosticsPanel, Converter={StaticResource BooleanToVisibilityConverter}, FallbackValue={x:Static Visibility.Collapsed}}">
+                    <GroupBox.Header>
+                        <TextBlock Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=GroupBox}}"
+                                   Margin="0"
+                                   Text="{Binding Path=(local:Localizer.String).MemoryUsage}"
+                                   Typography.Capitals="AllSmallCaps"
+                                   VerticalAlignment="Center" />
+                    </GroupBox.Header>
+                    <StackPanel>
+                        <Polyline Height="36"
+                                  Points="{Binding PagedMemorySamplePoints}"
+                                  Stroke="{DynamicResource Accent}"
+                                  StrokeThickness="1.5"
+                                  Stretch="None"
+                                  Width="240" />
+                        <TextBlock FontSize="11"
+                                   Foreground="{DynamicResource SecondaryForeground}"
+                                   Text="{Binding LastRunSummary}"
+                                   TextWrapping="Wrap" />
+                    </StackPanel>
+                </GroupBox>
             </Grid>
         </StackPanel>
     </Border>

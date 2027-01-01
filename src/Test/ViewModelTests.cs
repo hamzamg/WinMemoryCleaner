@@ -9,6 +9,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Windows;
 using System.Windows.Forms;
 using System.Windows.Input;
@@ -934,7 +935,7 @@ namespace WinMemoryCleaner.Test
         [TestFixture]
         public class ViewModelBehaviorTests
         {
-            private sealed class FakeHotkeyService : IHotkeyService
+            internal sealed class FakeHotkeyService : IHotkeyService
             {
                 public bool RegisterResult { get; set; }
                 public int RegisterCalls { get; private set; }
@@ -971,7 +972,7 @@ namespace WinMemoryCleaner.Test
                 }
             }
 
-            private sealed class FakeMemoryService : IMemoryService
+            internal sealed class FakeMemoryService : IMemoryService
             {
                 public Memory Memory { get; set; }
 
@@ -996,7 +997,7 @@ namespace WinMemoryCleaner.Test
                 }
             }
 
-            private sealed class FakeNotificationService : INotificationService
+            internal sealed class FakeNotificationService : INotificationService
             {
                 public bool ThrowOnLoading { get; set; }
                 public string LastNotificationMessage { get; private set; }
@@ -1031,7 +1032,7 @@ namespace WinMemoryCleaner.Test
                 }
             }
 
-            private sealed class FakeOperatingSystemService : IOperatingSystem
+            internal sealed class FakeOperatingSystemService : IOperatingSystem
             {
                 public ProcessStartInfo LastStartInfo { get; private set; }
 
@@ -1584,6 +1585,133 @@ namespace WinMemoryCleaner.Test
                 Assert.AreEqual(370, nanPosition.Y);
                 Assert.AreEqual(0, oversized.X);
                 Assert.AreEqual(0, oversized.Y);
+            }
+        }
+
+        [TestFixture]
+        public sealed class DiagnosticsPanelTests
+        {
+            public DiagnosticsPanelTests()
+            {
+                if (System.Windows.Application.Current == null)
+                {
+                    var app = new System.Windows.Application();
+                }
+
+                if (App.Version == null)
+                {
+                    typeof(App).GetProperty("Version").SetValue(null, Assembly.GetExecutingAssembly().GetName().Version, null);
+                }
+            }
+
+            [Test]
+            public void AppendBoundedSample_BoundsPercentageAndHistoryLength()
+            {
+                var samples = new List<double>();
+
+                for (var i = 0; i < 30; i++)
+                {
+                    MainViewModel.AppendBoundedSample(samples, i % 3 == 0 ? 150 : (i % 3 == 1 ? -10 : 42.5), 8);
+                }
+
+                Assert.AreEqual(8, samples.Count);
+                Assert.IsTrue(samples.All(sample => sample >= 0 && sample <= 100));
+                Assert.AreEqual(42.5, samples[7]);
+                Assert.Throws<ArgumentNullException>(() => MainViewModel.AppendBoundedSample(null, 10, 8));
+            }
+
+            [Test]
+            public void BuildSparklinePoints_UsesInvariantCoordinatesAndRequiresTwoSamples()
+            {
+                Assert.AreEqual("0,36 120,18 240,0", MainViewModel.BuildSparklinePoints(new[] { 0d, 50d, 100d }, 240, 36));
+                Assert.AreEqual(string.Empty, MainViewModel.BuildSparklinePoints(new[] { 50d }, 240, 36));
+                Assert.AreEqual(string.Empty, MainViewModel.BuildSparklinePoints(null, 240, 36));
+                Assert.AreEqual(string.Empty, MainViewModel.BuildSparklinePoints(new[] { 0d, 100d }, 0, 36));
+            }
+
+            [Test]
+            public void UpdateDiagnostics_UpdatesBoundedPagedMemoryHistory()
+            {
+                var vm = new MainViewModel(new ViewModelBehaviorTests.FakeHotkeyService(), new ViewModelBehaviorTests.FakeMemoryService(), new ViewModelBehaviorTests.FakeNotificationService(), new ViewModelBehaviorTests.FakeOperatingSystemService());
+
+                try
+                {
+                    vm.Computer.Memory = new Memory(new Structs.Win.MemoryStatusEx
+                    {
+                        TotalPhys = 1000,
+                        AvailPhys = 500,
+                        TotalPageFile = 1000,
+                        AvailPageFile = 200
+                    });
+
+                    for (var i = 0; i < Constants.App.DiagnosticsHistoryLimit + 5; i++)
+                    {
+                        vm.UpdateDiagnostics();
+                    }
+
+                    var points = vm.PagedMemorySamplePoints.Split(' ');
+
+                    Assert.AreEqual(Constants.App.DiagnosticsHistoryLimit, points.Length);
+                    Assert.AreEqual("0,7.2", points[0]);
+                    Assert.AreEqual("240,7.2", points[points.Length - 1]);
+                }
+                finally
+                {
+                    vm.Dispose();
+                }
+            }
+
+            [Test]
+            public void LastRunSummary_ReflectsRecordedStatus()
+            {
+                var load = typeof(Settings).GetMethod("Load", BindingFlags.NonPublic | BindingFlags.Static);
+                var originalReason = Settings.LastRunReason;
+                var originalTimestamp = Settings.LastRunTimestamp;
+                var originalDuration = Settings.LastRunDurationSeconds;
+                var originalPhysical = Settings.LastRunPhysicalFreedBytes;
+                var originalVirtual = Settings.LastRunVirtualFreedBytes;
+
+                try
+                {
+                    Settings.RecordLastRun(Enums.Memory.Optimization.Reason.Manual, new DateTimeOffset(2027, 1, 1, 14, 30, 15, TimeSpan.Zero), TimeSpan.FromSeconds(2.5), 1048576, 2097152, Enums.Memory.Areas.WorkingSet);
+
+                    string summary;
+
+                    using (var vm = new MainViewModel(new ViewModelBehaviorTests.FakeHotkeyService(), new ViewModelBehaviorTests.FakeMemoryService(), new ViewModelBehaviorTests.FakeNotificationService(), new ViewModelBehaviorTests.FakeOperatingSystemService()))
+                    {
+                        summary = vm.LastRunSummary;
+                    }
+
+                    Assert.IsTrue(summary.Contains("14:30:15"));
+                    Assert.IsTrue(summary.Contains(Enums.Memory.Optimization.Reason.Manual.ToString()));
+                    Assert.IsTrue(summary.Contains("2.5"));
+                }
+                finally
+                {
+                    Settings.LastRunReason = originalReason;
+                    Settings.LastRunTimestamp = originalTimestamp;
+                    Settings.LastRunDurationSeconds = originalDuration;
+                    Settings.LastRunPhysicalFreedBytes = originalPhysical;
+                    Settings.LastRunVirtualFreedBytes = originalVirtual;
+                    Settings.Save();
+                    load.Invoke(null, new object[] { true });
+                }
+            }
+
+            [Test]
+            public void DiagnosticsPanelSetting_DefaultsToDisabled()
+            {
+                var load = typeof(Settings).GetMethod("Load", BindingFlags.NonPublic | BindingFlags.Static);
+
+                try
+                {
+                    load.Invoke(null, new object[] { false });
+                    Assert.IsFalse(Settings.EnableDiagnosticsPanel);
+                }
+                finally
+                {
+                    load.Invoke(null, new object[] { true });
+                }
             }
         }
     }

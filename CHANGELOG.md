@@ -5,6 +5,8 @@
 - Added per-language capitalization rules (Hungarian text is preserved verbatim) and restricted external localization JSON loading to an opt-in, schema/size-validated path
 - Validated restored window positions across virtual screens and monitors, with startup and Coherence diagnostic logging for legacy/visibility investigations ([#175](https://github.com/IgorMundstein/WinMemoryCleaner/issues/175), [#194](https://github.com/IgorMundstein/WinMemoryCleaner/issues/194), [#226](https://github.com/IgorMundstein/WinMemoryCleaner/issues/226))
 - Emits stable non-zero Event IDs (`100`–`103`) with invariant single-line JSON optimization data and persists the last-run optimization summary in HKLM
+- Added opt-in guarded trigger window and process-trigger policy with fixed cooldown, foreground-process, paging-cost, startup-delay, and hourly run-count guards; no arbitrary minute-level intervals (#109, #143, #200)
+- Added an opt-in diagnostics panel with a bounded 24-sample virtual-memory sparkline and last-run summary, using existing localized labels only
 - Documented exact SignPath Foundation signature verification steps, Scoop Extras installation, and the development-only vs. zero-runtime dependency boundary
 - Maintained `.NET Framework 4.0` / C# 4 compatibility and the unchanged `dpiAware=true` manifest; live Server 2003, Parallels Coherence, and 100/150/200% DPI visual checks remain environment-dependent
 
