@@ -39,6 +39,8 @@ namespace WinMemoryCleaner
 
         public static bool CreateStartMenuShortcut { get; set; }
 
+        public static bool EnableDiagnosticsPanel { get; set; }
+
         public static bool EnableGuardedTriggerWindow { get; set; }
 
         public static bool EnableProcessTrigger { get; set; }
@@ -230,6 +232,7 @@ namespace WinMemoryCleaner
             CloseToTheNotificationArea = false;
             CompactMode = false;
             CreateStartMenuShortcut = true;
+            EnableDiagnosticsPanel = false;
             EnableGuardedTriggerWindow = false;
             EnableProcessTrigger = false;
             FontSize = 14;
@@ -311,6 +314,7 @@ namespace WinMemoryCleaner
                         CloseToTheNotificationArea = ReadSetting(Helper.NameOf(() => CloseToTheNotificationArea), CloseToTheNotificationArea, value => Convert.ToBoolean(value, _culture), get);
                         CompactMode = ReadSetting(Helper.NameOf(() => CompactMode), CompactMode, value => Convert.ToBoolean(value, _culture), get);
                         CreateStartMenuShortcut = ReadSetting(Helper.NameOf(() => CreateStartMenuShortcut), CreateStartMenuShortcut, value => Convert.ToBoolean(value, _culture), get);
+                        EnableDiagnosticsPanel = ReadSetting(Helper.NameOf(() => EnableDiagnosticsPanel), EnableDiagnosticsPanel, value => Convert.ToBoolean(value, _culture), get);
                         EnableGuardedTriggerWindow = ReadSetting(Helper.NameOf(() => EnableGuardedTriggerWindow), EnableGuardedTriggerWindow, value => Convert.ToBoolean(value, _culture), get);
                         EnableProcessTrigger = ReadSetting(Helper.NameOf(() => EnableProcessTrigger), EnableProcessTrigger, value => Convert.ToBoolean(value, _culture), get);
                         FontSize = ReadSetting(Helper.NameOf(() => FontSize), FontSize, value => Convert.ToDouble(value, _culture), get);
@@ -485,6 +489,7 @@ namespace WinMemoryCleaner
                         WriteSetting(Helper.NameOf(() => CloseToTheNotificationArea), CloseToTheNotificationArea ? 1 : 0, set);
                         WriteSetting(Helper.NameOf(() => CompactMode), CompactMode ? 1 : 0, set);
                         WriteSetting(Helper.NameOf(() => CreateStartMenuShortcut), CreateStartMenuShortcut ? 1 : 0, set);
+                        WriteSetting(Helper.NameOf(() => EnableDiagnosticsPanel), EnableDiagnosticsPanel ? 1 : 0, set);
                         WriteSetting(Helper.NameOf(() => EnableGuardedTriggerWindow), EnableGuardedTriggerWindow ? 1 : 0, set);
                         WriteSetting(Helper.NameOf(() => EnableProcessTrigger), EnableProcessTrigger ? 1 : 0, set);
                         WriteSetting(Helper.NameOf(() => FontSize), FontSize, set);

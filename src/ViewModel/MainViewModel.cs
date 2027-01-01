@@ -8,9 +8,11 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Text;
 using System.Threading;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -37,6 +39,8 @@ namespace WinMemoryCleaner
         private string _optimizationProgressStep = Localizer.String.Optimize;
         private byte _optimizationProgressTotal = byte.MaxValue;
         private byte _optimizationProgressValue = byte.MinValue;
+        private readonly IList<double> _pagedMemoryHistory = new List<double>();
+        private string _pagedMemorySamplePoints = string.Empty;
         private readonly IDictionary<string, DateTimeOffset> _processTriggerPendingStarts = new Dictionary<string, DateTimeOffset>(StringComparer.OrdinalIgnoreCase);
         private readonly IList<DateTimeOffset> _processTriggerRecentRuns = new List<DateTimeOffset>();
         private string _selectedProcess;
@@ -319,6 +323,25 @@ namespace WinMemoryCleaner
             }
         }
 
+        public bool EnableDiagnosticsPanel
+        {
+            get { return Settings.EnableDiagnosticsPanel; }
+            set
+            {
+                Settings.EnableDiagnosticsPanel = value;
+                Settings.Save();
+
+                RaisePropertyChanged();
+                RaisePropertyChanged(() => PagedMemorySamplePoints);
+                RaisePropertyChanged(() => LastRunSummary);
+
+                if (value)
+                {
+                    UpdateDiagnostics();
+                }
+            }
+        }
+
         public double FontSize
         {
             get { return Settings.FontSize; }
@@ -433,6 +456,35 @@ namespace WinMemoryCleaner
                 {
                     IsBusy = false;
                 }
+            }
+        }
+
+        public string LastRunSummary
+        {
+            get
+            {
+                if (Settings.LastRunTimestamp == DateTimeOffset.MinValue)
+                {
+                    return string.Empty;
+                }
+
+                var physical = Settings.LastRunPhysicalFreedBytes.ToMemoryUnit();
+                var virtualMemory = Settings.LastRunVirtualFreedBytes.ToMemoryUnit();
+
+                return string.Format(
+                    Localizer.Culture,
+                    "{10} | {0}: {1} | {2}: {3:0.#} {4} | {5}: {6:0.#} {7} | {8}: {9:0.#}",
+                    Localizer.String.Reason,
+                    Settings.LastRunReason,
+                    Localizer.String.PhysicalMemory,
+                    physical.Key,
+                    physical.Value,
+                    Localizer.String.VirtualMemory,
+                    virtualMemory.Key,
+                    virtualMemory.Value,
+                    Localizer.String.Seconds,
+                    Settings.LastRunDurationSeconds,
+                    Settings.LastRunTimestamp.ToString("HH:mm:ss", Localizer.Culture));
             }
         }
 
@@ -586,6 +638,26 @@ namespace WinMemoryCleaner
             set
             {
                 _optimizationProgressValue = value;
+                RaisePropertyChanged();
+            }
+        }
+
+        public string PagedMemorySamplePoints
+        {
+            get
+            {
+                lock (_lockObject)
+                {
+                    return _pagedMemorySamplePoints;
+                }
+            }
+            private set
+            {
+                lock (_lockObject)
+                {
+                    _pagedMemorySamplePoints = value;
+                }
+
                 RaisePropertyChanged();
             }
         }
@@ -1393,6 +1465,64 @@ namespace WinMemoryCleaner
             }
         }
 
+        internal static IList<double> AppendBoundedSample(IList<double> samples, double percentage, int maximumSamples)
+        {
+            if (samples == null)
+            {
+                throw new ArgumentNullException("samples");
+            }
+
+            if (maximumSamples <= 0)
+            {
+                samples.Clear();
+                return samples;
+            }
+
+            var bounded = double.IsNaN(percentage) || double.IsInfinity(percentage)
+                ? 0
+                : (percentage < 0 ? 0 : (percentage > 100 ? 100 : percentage));
+
+            samples.Add(bounded);
+
+            while (samples.Count > maximumSamples)
+            {
+                samples.RemoveAt(0);
+            }
+
+            return samples;
+        }
+
+        internal static string BuildSparklinePoints(IEnumerable<double> samples, double width, double height)
+        {
+            if (samples == null || width <= 0 || height <= 0)
+            {
+                return string.Empty;
+            }
+
+            var values = samples.ToList();
+
+            if (values.Count < 2)
+            {
+                return string.Empty;
+            }
+
+            var points = new StringBuilder();
+
+            for (var i = 0; i < values.Count; i++)
+            {
+                if (i > 0)
+                {
+                    points.Append(' ');
+                }
+
+                var x = width * i / (values.Count - 1);
+                var y = height * (100 - values[i]) / 100;
+                points.AppendFormat(CultureInfo.InvariantCulture, "{0:0.#},{1:0.#}", x, y);
+            }
+
+            return points.ToString();
+        }
+
         private static IList<string> GetRunningProcessNames(IEnumerable<string> configuredNames)
         {
             var running = new List<string>();
@@ -1496,6 +1626,11 @@ namespace WinMemoryCleaner
 
                     // App priority
                     App.SetPriority(Settings.RunOnPriority);
+
+                    if (Settings.EnableDiagnosticsPanel)
+                    {
+                        UpdateDiagnostics();
+                    }
 
                     // Auto Optimization
                     var now = DateTimeOffset.Now;
@@ -1705,6 +1840,11 @@ namespace WinMemoryCleaner
                         : 0;
 
                     Settings.RecordLastRun(reason, DateTimeOffset.Now, stopwatch.Elapsed, (long)physicalFreedBytes, (long)virtualFreedBytes, areas);
+
+                    if (Settings.EnableDiagnosticsPanel)
+                    {
+                        RaisePropertyChanged(() => LastRunSummary);
+                    }
 
                     // Notification
                     if (Settings.ShowOptimizationNotifications)
@@ -1967,6 +2107,22 @@ namespace WinMemoryCleaner
             {
                 IsBusy = false;
             }
+        }
+
+        public void UpdateDiagnostics()
+        {
+            if (Computer == null || Computer.Memory == null)
+            {
+                return;
+            }
+
+            lock (_lockObject)
+            {
+                AppendBoundedSample(_pagedMemoryHistory, Computer.Memory.Virtual.Used.Percentage, Constants.App.DiagnosticsHistoryLimit);
+                PagedMemorySamplePoints = BuildSparklinePoints(_pagedMemoryHistory, Constants.App.DiagnosticsSparklineWidth, Constants.App.DiagnosticsSparklineHeight);
+            }
+
+            RaisePropertyChanged(() => LastRunSummary);
         }
     }
 }

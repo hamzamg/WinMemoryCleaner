@@ -397,6 +397,14 @@ Set-ItemProperty 'HKLM:\SOFTWARE\WinMemoryCleaner' -Name EnableProcessTrigger -V
 Set-ItemProperty 'HKLM:\SOFTWARE\WinMemoryCleaner' -Name ProcessTriggerNames -Value 'Game,Notepad' -Type String
 ```
 
+### 📈 Opt-in Diagnostics Panel
+
+`EnableDiagnosticsPanel` (`DWORD 1` under `HKLM\SOFTWARE\WinMemoryCleaner`, Administrator writes) is **disabled by default**. When enabled, the main window shows a bounded 24-sample virtual-memory usage sparkline (sampled in the existing 60-second monitor loop or after a manual optimization) and the last-run summary (reason, physical/virtual bytes freed, duration, time). It uses existing localized labels only so all 32 bundled locales remain unchanged.
+
+```powershell
+Set-ItemProperty 'HKLM:\SOFTWARE\WinMemoryCleaner' -Name EnableDiagnosticsPanel -Value 1 -Type DWord
+```
+
 ## 🛠️ Complementary Tools
 
 While **Windows Memory Cleaner** excels at efficiently managing and freeing up memory, the following tools can provide even deeper insights into your system's memory usage and help with advanced troubleshooting:

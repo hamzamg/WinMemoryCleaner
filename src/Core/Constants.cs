@@ -14,6 +14,9 @@ namespace WinMemoryCleaner
             public const int AutoOptimizationMemoryUsageInterval = 5; // Minute
             public const int AutoUpdateInterval = 24; // Hour
             public const string CodeSigningEku = "1.3.6.1.5.5.7.3.3";
+            public const int DiagnosticsHistoryLimit = 24;
+            public const double DiagnosticsSparklineHeight = 36;
+            public const double DiagnosticsSparklineWidth = 240;
             public const string EmbeddedResourcePath = "WinMemoryCleaner.Resources.";
             public const string EmbeddedResourcePathExtension = ".json";
             public const int GuardedTriggerCooldownMinutes = 15;
