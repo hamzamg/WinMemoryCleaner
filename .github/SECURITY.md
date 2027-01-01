@@ -23,8 +23,38 @@ If you find something sensitive, please avoid posting details publicly at first.
 
 ## General Advice
 
-- Download only from the official GitHub releases page.
-- Don’t trust unofficial builds.
+- Download only from the official sources listed below.
+- Never run unsigned, invalidly signed, or third-party-repackaged `WinMemoryCleaner.exe` files with Administrator privileges.
+
+## Official Sources & Signature Verification
+
+Official executables are distributed exclusively through [GitHub Releases](https://github.com/IgorMundstein/WinMemoryCleaner/releases), [WinGet](https://winstall.app/apps/IgorMundstein.WinMemoryCleaner) (`IgorMundstein.WinMemoryCleaner`), [Chocolatey](https://community.chocolatey.org/packages/winmemorycleaner) (`winmemorycleaner`), and [Scoop Extras](https://scoop.sh/#/apps?q=winmemorycleaner&o=true&dm=true&n=true):
+
+```cmd
+scoop bucket add extras
+scoop install extras/winmemorycleaner
+```
+
+Every official release since v3.0.0 is signed via **SignPath Foundation** (`CN=SignPath Foundation, O=SignPath Foundation, L=Lewes, S=Delaware, C=US`) using a Code Signing certificate (`1.3.6.1.5.5.7.3.3`) from verified CI artifacts, with SHA-256 checksums published in `checksums.txt`. Verify before elevating:
+
+1. Right-click `WinMemoryCleaner.exe` → **Properties** → **Digital Signatures** → select the signature → **Details**: confirm *"This digital signature is OK"* and the signer **SignPath Foundation**.
+2. In PowerShell, confirm `Status` is `Valid`, the exact subject, and the Code Signing EKU:
+   ```powershell
+   $sig = Get-AuthenticodeSignature .\WinMemoryCleaner.exe
+   $sig.Status
+   $sig.SignerCertificate.Subject
+   $sig.SignerCertificate.EnhancedKeyUsageList.ObjectId
+   ```
+3. Compare the file hash against the official `checksums.txt` from the same release:
+   ```powershell
+   Get-FileHash .\WinMemoryCleaner.exe -Algorithm SHA256
+   ```
+
+WMC's elevated self-updater fails closed when this signature or chain/revocation check does not pass. If verification fails, treat the file as unofficial and delete it.
+
+## Build Dependencies
+
+`src/packages.config` contains **development-only** packages (Roslyn/FxCop analyzers, reference assemblies, and NUnit 2.6.4 tests). The shipped executable has **zero external runtime NuGet dependencies** and is strong-named with `src/WinMemoryCleaner.snk`; source builds must keep that boundary.
 
 ## License
 

@@ -30,14 +30,17 @@ Download WinMemoryCleaner **exclusively** from these official sources:
 
 **Non-technical users (Windows Explorer):**
 1. Right-click `WinMemoryCleaner.exe` → **Properties** → **Digital Signatures**.
-2. Confirm a valid signature from **SignPath Foundation** (click **Details** to verify *"This digital signature is OK"*).
+2. Select the signature and click **Details**: confirm *"This digital signature is OK"* and signer **SignPath Foundation** (`CN=SignPath Foundation, O=SignPath Foundation, L=Lewes, S=Delaware, C=US`).
 
 **Power users (PowerShell):**
 ```powershell
-Get-AuthenticodeSignature .\WinMemoryCleaner.exe
+$sig = Get-AuthenticodeSignature .\WinMemoryCleaner.exe
+$sig.Status
+$sig.SignerCertificate.Subject
+$sig.SignerCertificate.EnhancedKeyUsageList.ObjectId
 Get-FileHash .\WinMemoryCleaner.exe -Algorithm SHA256
 ```
-Compare the SHA-256 hash against the official `checksums.txt` attached to the GitHub Release, and confirm `Status` is `Valid`.
+Confirm `Status` is `Valid`, the subject is exactly `CN=SignPath Foundation, O=SignPath Foundation, L=Lewes, S=Delaware, C=US`, the Code Signing EKU `1.3.6.1.5.5.7.3.3` is present, and the SHA-256 hash matches the official `checksums.txt` attached to the GitHub Release. The elevated self-updater applies the same verification and refuses unsigned or mismatched binaries.
 
 ## 🧠 How Windows Memory Works — When You Need This (and When You Don't)
 
@@ -437,11 +440,14 @@ If you're a native speaker of a language other than English, you can contribute 
 You can test any translation by creating a file alongside the executable:
 
 1. Visit [https://ss64.com/locale.html](https://ss64.com/locale.html) to get the **locale description** for your language.
-2. Save your translation as **{locale-description}.json** using **UTF-8** character encoding.
-3. Launch the application. If successful, the new language and your changes will be visible.
-4. Once tested, please either submit a pull request or submit the file via the **[Translation Request](https://github.com/IgorMundstein/WinMemoryCleaner/issues/new?template=translation_request.yml)** issue template.
+2. Save your translation as **{locale-description}.json** using **UTF-8 without BOM**, **CRLF** line endings, no trailing whitespace, and at most 256 KiB.
+3. Set `WMC_ALLOW_EXTERNAL_LOCALIZATION=1` in the process environment before launching WMC. External JSON files are ignored by default; when enabled, they must contain the exact key set and order of [English.json](/src/Resources/Localization/English.json), preserve every `{0}` formatting placeholder, and contain no HTML tags, URLs, or mojibake characters. Invalid files are rejected and the embedded resource is used instead.
+4. Launch the application. If successful, the new language and your changes will be visible. Translate strings in **lowercase** (Hungarian text is preserved verbatim); the UI applies the language-specific capitalization rule.
+5. Once tested, please either submit a pull request or submit the file via the **[Translation Request](https://github.com/IgorMundstein/WinMemoryCleaner/issues/new?template=translation_request.yml)** issue template.
 
 ### 👨‍💻 For Developers
+
+`src/packages.config` lists **development-only** packages (analyzers, reference assemblies, and NUnit tests). The shipped executable has **zero external runtime NuGet dependencies** and is strong-named with `src/WinMemoryCleaner.snk`.
 
 If you are a software developer, you can integrate the new file directly into the project:
 
