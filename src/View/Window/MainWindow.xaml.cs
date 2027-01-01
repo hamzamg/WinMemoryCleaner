@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Source: https://github.com/IgorMundstein/WinMemoryCleaner
 
+using Microsoft.Win32;
 using System;
 using System.Linq;
 using System.Windows;
@@ -14,6 +15,8 @@ namespace WinMemoryCleaner
 {
     public partial class MainWindow : View
     {
+        private const double MinimumVisiblePixels = 64;
+
         private bool _isPositionInitialized;
         private readonly MainViewModel _viewModel;
 
@@ -107,53 +110,71 @@ namespace WinMemoryCleaner
             }
         }
 
+        internal static Point ClampWindowPosition(double left, double top, double width, double height, Rect virtualScreen, Rect primaryWorkArea)
+        {
+            if (double.IsNaN(left) || double.IsInfinity(left) ||
+                double.IsNaN(top) || double.IsInfinity(top) ||
+                double.IsNaN(width) || double.IsInfinity(width) ||
+                double.IsNaN(height) || double.IsInfinity(height) ||
+                width <= 0 || height <= 0 ||
+                virtualScreen.IsEmpty || primaryWorkArea.IsEmpty)
+            {
+                return CenterWindowOnPrimaryWorkArea(width, height, primaryWorkArea);
+            }
+
+            var visibleWidth = Math.Min(left + width, virtualScreen.Right) - Math.Max(left, virtualScreen.Left);
+            var visibleHeight = Math.Min(top + height, virtualScreen.Bottom) - Math.Max(top, virtualScreen.Top);
+
+            if (visibleWidth < Math.Min(width, MinimumVisiblePixels) || visibleHeight < Math.Min(height, MinimumVisiblePixels))
+            {
+                return CenterWindowOnPrimaryWorkArea(width, height, primaryWorkArea);
+            }
+
+            left = ClampAxis(left, width, virtualScreen.Left, virtualScreen.Right);
+            top = ClampAxis(top, height, virtualScreen.Top, virtualScreen.Bottom);
+
+            if (left < primaryWorkArea.Right && left + width > primaryWorkArea.Left &&
+                top < primaryWorkArea.Bottom && top + height > primaryWorkArea.Top)
+            {
+                left = ClampAxis(left, width, primaryWorkArea.Left, primaryWorkArea.Right);
+                top = ClampAxis(top, height, primaryWorkArea.Top, primaryWorkArea.Bottom);
+            }
+
+            return new Point(left, top);
+        }
+
+        private static double ClampAxis(double value, double size, double min, double max)
+        {
+            if (size >= max - min)
+            {
+                return min;
+            }
+
+            if (value < min)
+            {
+                return min;
+            }
+
+            return value + size > max ? max - size : value;
+        }
+
+        private static Point CenterWindowOnPrimaryWorkArea(double width, double height, Rect workArea)
+        {
+            if (workArea.IsEmpty || double.IsNaN(width) || double.IsInfinity(width) || double.IsNaN(height) || double.IsInfinity(height))
+            {
+                return new Point(0, 0);
+            }
+
+            return new Point(workArea.Left + Math.Max(0, workArea.Width - width) / 2, workArea.Top + Math.Max(0, workArea.Height - height) / 2);
+        }
+
         private void EnsureWindowIsVisible()
         {
-            // Use virtual screen to detect all monitors
-            var virtualScreenLeft = SystemParameters.VirtualScreenLeft;
-            var virtualScreenTop = SystemParameters.VirtualScreenTop;
-            var virtualScreenWidth = SystemParameters.VirtualScreenWidth;
-            var virtualScreenHeight = SystemParameters.VirtualScreenHeight;
+            var virtualScreen = new Rect(SystemParameters.VirtualScreenLeft, SystemParameters.VirtualScreenTop, SystemParameters.VirtualScreenWidth, SystemParameters.VirtualScreenHeight);
+            var position = ClampWindowPosition(Left, Top, ActualWidth, ActualHeight, virtualScreen, SystemParameters.WorkArea);
 
-            // Check if window is completely off virtual screen (all monitors)
-            if (Left + ActualWidth <= virtualScreenLeft ||
-                Left >= virtualScreenLeft + virtualScreenWidth ||
-                Top + ActualHeight <= virtualScreenTop ||
-                Top >= virtualScreenTop + virtualScreenHeight)
-            {
-                // Window is completely off-screen, center it on primary monitor
-                CenterWindowOnScreen();
-                return;
-            }
-
-            // Window is on some monitor, check if accessible on primary monitor work area
-            var workArea = SystemParameters.WorkArea;
-
-            // Only adjust if window overlaps with primary monitor but is cut off by taskbar
-            if (Left < workArea.Right && Left + ActualWidth > workArea.Left &&
-                Top < workArea.Bottom && Top + ActualHeight > workArea.Top)
-            {
-                // Window overlaps with primary monitor, ensure it's not hidden by taskbar
-                if (Left < workArea.Left)
-                {
-                    Left = workArea.Left;
-                }
-
-                if (Top < workArea.Top)
-                {
-                    Top = workArea.Top;
-                }
-
-                if (Left + ActualWidth > workArea.Right)
-                {
-                    Left = workArea.Right - ActualWidth;
-                }
-
-                if (Top + ActualHeight > workArea.Bottom)
-                {
-                    Top = workArea.Bottom - ActualHeight;
-                }
-            }
+            Left = position.X;
+            Top = position.Y;
         }
 
         /// <summary>Saves the current window position to settings.</summary>
@@ -229,6 +250,29 @@ namespace WinMemoryCleaner
         private void OnAddProcessToExclusionListCommandCompleted()
         {
             ProcessExclusionScrollViewer.ScrollToEnd();
+        }
+
+        private void OnBrowseProcessExecutableClick(object sender, RoutedEventArgs e)
+        {
+            if (_viewModel == null)
+            {
+                return;
+            }
+
+            var dialog = new OpenFileDialog
+            {
+                CheckFileExists = true,
+                CheckPathExists = true,
+                Filter = "Executable files (*.exe)|*.exe",
+                InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+                Multiselect = false,
+                Title = Localizer.String.ProcessExclusionList
+            };
+
+            if (dialog.ShowDialog(this) == true && _viewModel.AddProcessFromExecutablePath(dialog.FileName))
+            {
+                SetFocusTo(Optimize);
+            }
         }
 
         private void OnCloseButtonClick(object sender, RoutedEventArgs e)

@@ -7,6 +7,7 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Windows.Input;
 
@@ -39,6 +40,8 @@ namespace WinMemoryCleaner
         public static bool CreateStartMenuShortcut { get; set; }
 
         public static double FontSize { get; set; }
+
+        public static double TrayIconFontSize { get; set; }
 
         public static string Language { get; set; }
 
@@ -100,6 +103,16 @@ namespace WinMemoryCleaner
 
         public static Enums.Memory.Areas LastRunMemoryAreas { get; set; }
 
+        internal static double ClampTrayIconFontSize(double size)
+        {
+            if (size < 8)
+            {
+                return 8;
+            }
+
+            return size > 24 ? 24 : size;
+        }
+
         internal static T ReadSetting<T>(string name, T defaultValue, Func<object, T> converter, Func<string, object> getValue)
         {
             try
@@ -115,6 +128,38 @@ namespace WinMemoryCleaner
             }
         }
 
+        internal static string NormalizeProcessExclusionName(string name)
+        {
+            if (string.IsNullOrWhiteSpace(name))
+            {
+                return null;
+            }
+
+            var trimmed = name.Trim().Trim('"');
+            var value = trimmed.IndexOfAny(new[] { Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar }) >= 0
+                ? Path.GetFileName(trimmed)
+                : trimmed;
+
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                return null;
+            }
+
+            if (value.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+            {
+                value = value.Substring(0, value.Length - 4);
+            }
+
+            value = value.Replace(".exe", string.Empty).RemoveWhitespaces();
+
+            if (string.IsNullOrWhiteSpace(value) || value == "." || value == ".." || value.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+            {
+                return null;
+            }
+
+            return value;
+        }
+
         internal static void ReadProcessExclusionNames(IEnumerable<string> names, ISet<string> target)
         {
             foreach (var name in names)
@@ -123,7 +168,7 @@ namespace WinMemoryCleaner
                 {
                     var normalized = name.RemoveWhitespaces().Replace(".exe", string.Empty).ToLower(_culture);
 
-                    if (!string.IsNullOrWhiteSpace(normalized))
+                    if (!string.IsNullOrWhiteSpace(normalized) && normalized != "." && normalized != ".." && normalized.IndexOfAny(Path.GetInvalidFileNameChars()) < 0)
                     {
                         target.Add(normalized);
                     }
@@ -161,6 +206,7 @@ namespace WinMemoryCleaner
             CompactMode = false;
             CreateStartMenuShortcut = true;
             FontSize = 14;
+            TrayIconFontSize = 14;
             Language = Constants.Win.Locale.Name.English;
             MemoryAreas = Enums.Memory.Areas.CombinedPageList | Enums.Memory.Areas.RegistryCache | Enums.Memory.Areas.StandbyListLowPriority | Enums.Memory.Areas.SystemFileCache | Enums.Memory.Areas.WorkingSet;
             OptimizationKey = Key.M;
@@ -236,6 +282,7 @@ namespace WinMemoryCleaner
                         CompactMode = ReadSetting(Helper.NameOf(() => CompactMode), CompactMode, value => Convert.ToBoolean(value, _culture), get);
                         CreateStartMenuShortcut = ReadSetting(Helper.NameOf(() => CreateStartMenuShortcut), CreateStartMenuShortcut, value => Convert.ToBoolean(value, _culture), get);
                         FontSize = ReadSetting(Helper.NameOf(() => FontSize), FontSize, value => Convert.ToDouble(value, _culture), get);
+                        TrayIconFontSize = ReadSetting(Helper.NameOf(() => TrayIconFontSize), TrayIconFontSize, value => ClampTrayIconFontSize(Convert.ToDouble(value, _culture)), get);
                         Language = ReadSetting(Helper.NameOf(() => Language), Language, value => Convert.ToString(value, CultureInfo.InvariantCulture), get);
                         MemoryAreas = ReadSetting(Helper.NameOf(() => MemoryAreas), defaultMemoryAreas, value =>
                         {
@@ -371,7 +418,12 @@ namespace WinMemoryCleaner
                         {
                             foreach (var process in ProcessExclusionList)
                             {
-                                WriteSetting(process.RemoveWhitespaces().Replace(".exe", string.Empty).ToLower(_culture), string.Empty, (name, value) => key.SetValue(name, value, RegistryValueKind.String));
+                                var normalized = NormalizeProcessExclusionName(process);
+
+                                if (!string.IsNullOrWhiteSpace(normalized))
+                                {
+                                    WriteSetting(normalized.ToLower(_culture), string.Empty, (name, value) => key.SetValue(name, value, RegistryValueKind.String));
+                                }
                             }
                         }
                     }
@@ -399,6 +451,7 @@ namespace WinMemoryCleaner
                         WriteSetting(Helper.NameOf(() => CompactMode), CompactMode ? 1 : 0, set);
                         WriteSetting(Helper.NameOf(() => CreateStartMenuShortcut), CreateStartMenuShortcut ? 1 : 0, set);
                         WriteSetting(Helper.NameOf(() => FontSize), FontSize, set);
+                        WriteSetting(Helper.NameOf(() => TrayIconFontSize), TrayIconFontSize, set);
                         WriteSetting(Helper.NameOf(() => Language), Language, set);
                         WriteSetting(Helper.NameOf(() => MemoryAreas), (int)MemoryAreas, set);
                         WriteSetting(Helper.NameOf(() => OptimizationKey), (int)OptimizationKey, set);

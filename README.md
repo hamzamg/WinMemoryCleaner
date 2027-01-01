@@ -30,14 +30,17 @@ Download WinMemoryCleaner **exclusively** from these official sources:
 
 **Non-technical users (Windows Explorer):**
 1. Right-click `WinMemoryCleaner.exe` → **Properties** → **Digital Signatures**.
-2. Confirm a valid signature from **SignPath Foundation** (click **Details** to verify *"This digital signature is OK"*).
+2. Select the signature and click **Details**: confirm *"This digital signature is OK"* and signer **SignPath Foundation** (`CN=SignPath Foundation, O=SignPath Foundation, L=Lewes, S=Delaware, C=US`).
 
 **Power users (PowerShell):**
 ```powershell
-Get-AuthenticodeSignature .\WinMemoryCleaner.exe
+$sig = Get-AuthenticodeSignature .\WinMemoryCleaner.exe
+$sig.Status
+$sig.SignerCertificate.Subject
+$sig.SignerCertificate.EnhancedKeyUsageList.ObjectId
 Get-FileHash .\WinMemoryCleaner.exe -Algorithm SHA256
 ```
-Compare the SHA-256 hash against the official `checksums.txt` attached to the GitHub Release, and confirm `Status` is `Valid`.
+Confirm `Status` is `Valid`, the subject is exactly `CN=SignPath Foundation, O=SignPath Foundation, L=Lewes, S=Delaware, C=US`, the Code Signing EKU `1.3.6.1.5.5.7.3.3` is present, and the SHA-256 hash matches the official `checksums.txt` attached to the GitHub Release. The elevated self-updater applies the same verification and refuses unsigned or mismatched binaries.
 
 ## 🧠 How Windows Memory Works — When You Need This (and When You Don't)
 
@@ -97,7 +100,7 @@ winget install IgorMundstein.WinMemoryCleaner
 | **Global&nbsp;Hotkey** | Triggers a manual optimization from anywhere with a customizable hotkey (default `CTRL+SHIFT+M`, disabled by default). |
 | **Hotkey&nbsp;Toggle** | Enables or disables the global optimization hotkey independently. |
 | **Multi-Language&nbsp;Support** | Albanian, Arabic, Bulgarian, Chinese (Simplified), Chinese (Traditional), Dutch, English, French, German, Greek, Hebrew, Hungarian, Indonesian, Irish, Italian, Japanese, Korean, Macedonian, Norwegian, Persian, Polish, Portuguese (Brazil), Portuguese (Portugal), Russian, Serbian (Cyrillic), Serbian (Latin), Slovenian, Spanish, Tamil, Thai, Turkish, and Ukrainian. |
-| **Process&nbsp;Exclusion&nbsp;List** | Excludes listed processes from **Working Set** trimming (global kernel lists such as Standby List or System File Cache are unaffected). |
+| **Process&nbsp;Exclusion&nbsp;List** | Excludes listed processes from **Working Set** trimming (global kernel lists such as Standby List or System File Cache are unaffected). Use the `...` button to browse for an `.exe` before launching it; paths are reduced to a case-insensitive executable basename and wildcards are rejected. |
 | **Run&nbsp;on&nbsp;Low&nbsp;Priority** | Lowers WMC's process priority during optimization to reduce UI/system contention. |
 | **Run&nbsp;on&nbsp;Startup** | Optional Windows Task Scheduler integration to launch at logon (disabled by default). |
 | **Show&nbsp;Optimization&nbsp;Notifications** | Displays system tray notifications after each optimization showing the trigger reason and freed memory. |
@@ -106,6 +109,10 @@ winget install IgorMundstein.WinMemoryCleaner
 | **Start&nbsp;Minimized** | Starts minimized directly to the system tray. A single left-click restores the window. |
 | **Theme** | Choose `System` (default), `Dark`, or `Light`. In `System` mode, the app follows Windows personalization automatically and updates without restarting. |
 | **Tray&nbsp;Icon&nbsp;Customization** | Customizes tray icon colors (background, text, warning, danger, optimizing), optional live memory percentage icon, thresholds, and middle-click trigger. |
+
+### 🛡️ Process Exclusion Scope
+
+The Process Exclusion List applies only to **Working Set** trimming (`EmptyWorkingSet`) of user-mode and system processes. Global kernel caches (Standby List, Combined Page List, Registry Cache, System File Cache, Modified Page List, and Modified File Cache) are unaffected by this list. Entries are normalized to lowercase executable names without the `.exe` suffix and matched case-insensitively by process name; selecting an `.exe` with the `...` browse button stores only its basename, so a pre-launch executable is excluded when it later starts. Full paths, quotes, and `.EXE` casing are accepted, while wildcards (`*`, `?`), invalid filename characters, and directory paths are rejected.
 
 ### ↕️ Compact Mode
 
@@ -367,6 +374,12 @@ All optimization activities and essential operations are logged to the Windows E
 
 [![](./docs/assets/images/windows-event-log.png)](#-logs)
 
+### 🧪 Compatibility & Startup Diagnostics (`#175`, `#194`, `#226`)
+
+- **Legacy Server 2003 / SBS2003 (`#194`):** The project remains on `.NET Framework 4.0` / C# 4, `src/app.manifest` keeps `<dpiAware>true</dpiAware>` (no `PerMonitorV2`), and window/tray icons are embedded `.ico` assets loaded through `IconAssetProvider` rather than newer BAML image codecs. A live Server 2003 32-bit RDP smoke test is still required; this build does not claim `#194` is fixed without that run.
+- **Parallels Coherence (`#175`):** When WPF throws `ArgumentException` while showing the main window (`VisualTarget` root already has a parent), `src/App.xaml.cs` logs `Recreating main window after visual target error (Parallels Coherence compatibility).` and recreates the window. A Coherence smoke test is still required.
+- **Startup visibility / disappearance (`#226`):** Startup logs `Startup visibility state: StartMinimized=..., Visibility=..., PositionLeft=..., PositionTop=...` with stable Event IDs `100`–`103` and invariant single-line JSON optimization entries. If the app disappears after a Windows update, collect those Event Viewer entries, check for the `Startup task points to an unexpected executable` warning, and verify the scheduled task's `<Command>` points to the current executable before concluding whether the regression reproduces.
+
 ## 🛠️ Complementary Tools
 
 While **Windows Memory Cleaner** excels at efficiently managing and freeing up memory, the following tools can provide even deeper insights into your system's memory usage and help with advanced troubleshooting:
@@ -427,11 +440,14 @@ If you're a native speaker of a language other than English, you can contribute 
 You can test any translation by creating a file alongside the executable:
 
 1. Visit [https://ss64.com/locale.html](https://ss64.com/locale.html) to get the **locale description** for your language.
-2. Save your translation as **{locale-description}.json** using **UTF-8** character encoding.
-3. Launch the application. If successful, the new language and your changes will be visible.
-4. Once tested, please either submit a pull request or submit the file via the **[Translation Request](https://github.com/IgorMundstein/WinMemoryCleaner/issues/new?template=translation_request.yml)** issue template.
+2. Save your translation as **{locale-description}.json** using **UTF-8 without BOM**, **CRLF** line endings, no trailing whitespace, and at most 256 KiB.
+3. Set `WMC_ALLOW_EXTERNAL_LOCALIZATION=1` in the process environment before launching WMC. External JSON files are ignored by default; when enabled, they must contain the exact key set and order of [English.json](/src/Resources/Localization/English.json), preserve every `{0}` formatting placeholder, and contain no HTML tags, URLs, or mojibake characters. Invalid files are rejected and the embedded resource is used instead.
+4. Launch the application. If successful, the new language and your changes will be visible. Translate strings in **lowercase** (Hungarian text is preserved verbatim); the UI applies the language-specific capitalization rule.
+5. Once tested, please either submit a pull request or submit the file via the **[Translation Request](https://github.com/IgorMundstein/WinMemoryCleaner/issues/new?template=translation_request.yml)** issue template.
 
 ### 👨‍💻 For Developers
+
+`src/packages.config` lists **development-only** packages (analyzers, reference assemblies, and NUnit tests). The shipped executable has **zero external runtime NuGet dependencies** and is strong-named with `src/WinMemoryCleaner.snk`.
 
 If you are a software developer, you can integrate the new file directly into the project:
 

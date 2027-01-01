@@ -7,7 +7,9 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
+using System.IO;
 using System.Linq;
+using System.Windows;
 using System.Windows.Forms;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -583,6 +585,75 @@ namespace WinMemoryCleaner.Test
             public void AddProcessToExclusionListCommand_IsNotNull()
             {
                 Assert.IsNotNull(_viewModel.AddProcessToExclusionListCommand);
+            }
+
+            [Test]
+            public void Settings_NormalizeProcessExclusionName_MatchesPathNameCasingAndRejectsInvalidInput()
+            {
+                Assert.AreEqual("Game", Settings.NormalizeProcessExclusionName(@"C:\Program Files\Vendor\Game.EXE"));
+                Assert.AreEqual("Game", Settings.NormalizeProcessExclusionName("\"C:\\Games\\Game.exe\""));
+                Assert.AreEqual("FakeAuditProc", Settings.NormalizeProcessExclusionName("FakeAuditProc.exe"));
+                Assert.IsNull(Settings.NormalizeProcessExclusionName("*.exe"));
+                Assert.IsNull(Settings.NormalizeProcessExclusionName("bad?.exe"));
+                Assert.IsNull(Settings.NormalizeProcessExclusionName(@"C:\Program Files\"));
+                Assert.IsNull(Settings.NormalizeProcessExclusionName("   "));
+            }
+
+            [Test]
+            public void MainViewModel_PreLaunchExecutableExclusion_MatchesBasenameAndRejectsInvalidPaths()
+            {
+                var originalExclusions = Settings.ProcessExclusionList.ToList();
+                var tempExe = Path.Combine(Path.GetTempPath(), "WmcPreLaunchFixture.exe");
+
+                try
+                {
+                    Settings.ProcessExclusionList.Clear();
+                    File.WriteAllText(tempExe, "fixture");
+
+                    Assert.AreEqual("WmcPreLaunchFixture", MainViewModel.NormalizeExecutablePathForExclusion(tempExe));
+                    Assert.AreEqual("WmcPreLaunchFixture", MainViewModel.NormalizeExecutablePathForExclusion("\"" + tempExe + "\""));
+                    Assert.IsNull(MainViewModel.NormalizeExecutablePathForExclusion(Path.Combine(Path.GetTempPath(), "WmcMissingFixture.exe")));
+
+                    var nonExe = Path.Combine(Path.GetTempPath(), "WmcPreLaunchFixture.txt");
+                    File.WriteAllText(nonExe, "fixture");
+                    Assert.IsNull(MainViewModel.NormalizeExecutablePathForExclusion(nonExe));
+
+                    Assert.IsTrue(_viewModel.AddProcessFromExecutablePath(tempExe));
+                    Assert.IsTrue(Settings.ProcessExclusionList.Contains("WmcPreLaunchFixture"));
+
+                    _viewModel.AddProcessToExclusionListCommand.Execute(@"C:\Any\Path\wmcprelaunchfixture.EXE");
+                    Assert.AreEqual(1, Settings.ProcessExclusionList.Count);
+
+                    for (var i = 0; i < 5; i++)
+                    {
+                        var processes = _viewModel.Processes;
+                        _viewModel.AddProcessToExclusionListCommand.Execute(tempExe);
+                        Assert.IsNotNull(processes);
+                    }
+
+                    Assert.AreEqual(1, Settings.ProcessExclusionList.Count);
+                    Assert.IsFalse(_viewModel.AddProcessFromExecutablePath(null));
+                    Assert.IsFalse(_viewModel.AddProcessFromExecutablePath(Path.Combine(Path.GetTempPath(), "WmcMissingFixture.exe")));
+                }
+                finally
+                {
+                    Settings.ProcessExclusionList.Clear();
+                    foreach (var entry in originalExclusions)
+                    {
+                        Settings.ProcessExclusionList.Add(entry);
+                    }
+
+                    if (File.Exists(tempExe))
+                    {
+                        File.Delete(tempExe);
+                    }
+
+                    var nonExe = Path.Combine(Path.GetTempPath(), "WmcPreLaunchFixture.txt");
+                    if (File.Exists(nonExe))
+                    {
+                        File.Delete(nonExe);
+                    }
+                }
             }
 
             [Test]
@@ -1443,7 +1514,78 @@ namespace WinMemoryCleaner.Test
 
                     Assert.IsTrue(done.Wait(3000));
                 }
-            }        }
+            }
+        }
+
+        [TestFixture]
+        public sealed class MainWindowPositionTests
+        {
+            [Test]
+            public void ClampWindowPosition_DisconnectedMonitor_CentersOnPrimaryWorkArea()
+            {
+                var virtualScreen = new Rect(0, 0, 1920, 1080);
+                var workArea = new Rect(0, 0, 1920, 1040);
+
+                var position = MainWindow.ClampWindowPosition(3000, 200, 400, 300, virtualScreen, workArea);
+
+                Assert.AreEqual(760, position.X);
+                Assert.AreEqual(370, position.Y);
+            }
+
+            [Test]
+            public void ClampWindowPosition_PartiallyOffVirtualScreen_CentersWhenLessThanMinimumVisible()
+            {
+                var virtualScreen = new Rect(0, 0, 1920, 1080);
+                var workArea = new Rect(0, 0, 1920, 1040);
+
+                var position = MainWindow.ClampWindowPosition(1880, 200, 400, 300, virtualScreen, workArea);
+
+                Assert.AreEqual(760, position.X);
+                Assert.AreEqual(370, position.Y);
+            }
+
+            [Test]
+            public void ClampWindowPosition_MultiMonitorHighDpi_PreservesSecondaryMonitorPlacement()
+            {
+                var virtualScreen = new Rect(-1920, 0, 3840, 2160);
+                var workArea = new Rect(0, 0, 1920, 2080);
+
+                var position = MainWindow.ClampWindowPosition(-1500, 200, 400, 300, virtualScreen, workArea);
+
+                Assert.AreEqual(-1500, position.X);
+                Assert.AreEqual(200, position.Y);
+            }
+
+            [Test]
+            public void ClampWindowPosition_PrimaryMonitorOverlap_ClampsToWorkArea()
+            {
+                var virtualScreen = new Rect(0, 0, 1920, 1080);
+                var workArea = new Rect(0, 0, 1920, 1040);
+
+                var topLeft = MainWindow.ClampWindowPosition(-20, -10, 400, 300, virtualScreen, workArea);
+                var bottomRight = MainWindow.ClampWindowPosition(1700, 900, 400, 300, virtualScreen, workArea);
+
+                Assert.AreEqual(0, topLeft.X);
+                Assert.AreEqual(0, topLeft.Y);
+                Assert.AreEqual(1520, bottomRight.X);
+                Assert.AreEqual(740, bottomRight.Y);
+            }
+
+            [Test]
+            public void ClampWindowPosition_InvalidOrOversizedValues_FallBackWithoutLeavingScreen()
+            {
+                var virtualScreen = new Rect(0, 0, 1920, 1080);
+                var workArea = new Rect(0, 0, 1920, 1040);
+
+                var nanPosition = MainWindow.ClampWindowPosition(double.NaN, 100, 400, 300, virtualScreen, workArea);
+                var oversized = MainWindow.ClampWindowPosition(-200, 100, 2500, 1200, virtualScreen, workArea);
+
+                Assert.AreEqual(760, nanPosition.X);
+                Assert.AreEqual(370, nanPosition.Y);
+                Assert.AreEqual(0, oversized.X);
+                Assert.AreEqual(0, oversized.Y);
+            }
+        }
     }
 }
 

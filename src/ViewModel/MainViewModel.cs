@@ -8,6 +8,7 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Threading;
@@ -1319,15 +1320,57 @@ namespace WinMemoryCleaner
 
         public event Action OnResetSettingsCompleted;
 
+        internal static string NormalizeExecutablePathForExclusion(string path)
+        {
+            if (string.IsNullOrWhiteSpace(path))
+            {
+                return null;
+            }
+
+            try
+            {
+                var fullPath = Path.GetFullPath(path.Trim().Trim('"'));
+
+                if (!File.Exists(fullPath) || !string.Equals(Path.GetExtension(fullPath), ".exe", StringComparison.OrdinalIgnoreCase))
+                {
+                    return null;
+                }
+
+                return Settings.NormalizeProcessExclusionName(Path.GetFileName(fullPath));
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        internal bool AddProcessFromExecutablePath(string path)
+        {
+            var name = NormalizeExecutablePathForExclusion(path);
+
+            if (string.IsNullOrWhiteSpace(name) || name.Equals(Settings.NormalizeProcessExclusionName(Constants.App.Name), StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            AddProcessToExclusionList(name);
+
+            return Settings.ProcessExclusionList.Contains(name, StringComparer.OrdinalIgnoreCase);
+        }
+
         private void AddProcessToExclusionList(string process)
         {
             try
             {
                 IsBusy = true;
 
-                if (!Settings.ProcessExclusionList.Contains(process, StringComparer.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(process))
+                var normalized = Settings.NormalizeProcessExclusionName(process);
+
+                if (!string.IsNullOrWhiteSpace(normalized)
+                    && !normalized.Equals(Settings.NormalizeProcessExclusionName(Constants.App.Name), StringComparison.OrdinalIgnoreCase)
+                    && !Settings.ProcessExclusionList.Contains(normalized, StringComparer.OrdinalIgnoreCase))
                 {
-                    if (Settings.ProcessExclusionList.Add(process))
+                    if (Settings.ProcessExclusionList.Add(normalized))
                     {
                         Settings.Save();
 

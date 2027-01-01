@@ -25,6 +25,11 @@ namespace WinMemoryCleaner
             {
                 var culture = Localizer.Culture ?? CultureInfo.InvariantCulture;
 
+                if (culture.TwoLetterISOLanguageName.Equals("hu", StringComparison.OrdinalIgnoreCase))
+                {
+                    return obj;
+                }
+
                 return Regex.Replace
                 (
                     culture.TextInfo.ToLower(obj),

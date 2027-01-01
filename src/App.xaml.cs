@@ -392,6 +392,8 @@ namespace WinMemoryCleaner
                                 }
                                 catch (ArgumentException)
                                 {
+                                    Logger.Warning("Recreating main window after visual target error (Parallels Coherence compatibility).");
+
                                     try
                                     {
                                         MainWindow.Close();
@@ -585,6 +587,8 @@ namespace WinMemoryCleaner
                         {
                             ShowAndActivateMainWindow();
                         }
+
+                        Logger.Information(string.Format(CultureInfo.InvariantCulture, "Startup visibility state: StartMinimized={0}, Visibility={1}, PositionLeft={2}, PositionTop={3}.", Settings.StartMinimized, mainWindow.Visibility, Settings.PositionLeft, Settings.PositionTop));
 
                         // Subscribe to power and theme events
                         SystemEvents.PowerModeChanged += OnPowerModeChanged;
