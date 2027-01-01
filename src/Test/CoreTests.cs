@@ -10,10 +10,12 @@ using System.Diagnostics;
 using System.Drawing;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Runtime.Serialization;
 using System.Security.Cryptography.X509Certificates;
+using System.Text;
 using System.Threading;
 using System.Windows.Forms;
 using System.Windows.Input;
@@ -396,6 +398,74 @@ namespace WinMemoryCleaner.Test
 
                 Assert.IsNotNull(result);
                 Assert.IsTrue(result.StartsWith("H", System.StringComparison.Ordinal));
+            }
+
+            [Test]
+            public void Capitalize_PerLanguageRule_IsNoOpForHungarianAndPreservesOtherLanguages()
+            {
+                var original = Localizer.Language;
+                try
+                {
+                    Localizer.Language = new Language(new CultureInfo("hu"));
+                    Assert.AreEqual("memória használata. új sor", "memória használata. új sor".Capitalize());
+
+                    foreach (var cultureName in new[] { "en", "de", "id" })
+                    {
+                        Localizer.Language = new Language(new CultureInfo(cultureName));
+                        Assert.AreEqual("Memory usage", "memory usage".Capitalize(), cultureName);
+                    }
+                }
+                finally
+                {
+                    Localizer.Language = original;
+                }
+            }
+
+            [Test]
+            public void Localizer_ExternalLocalizationValidation_RejectsUnsafeOrMalformedJson()
+            {
+                var path = Path.Combine(Path.GetTempPath(), "WmcExternalLocalizationFixture.json");
+                var resource = string.Format(CultureInfo.InvariantCulture, "{0}{1}{2}", Constants.App.LocalizationResourcePath, new CultureInfo(Constants.Win.Locale.Name.English).EnglishName, Constants.App.EmbeddedResourcePathExtension);
+
+                try
+                {
+                    byte[] template;
+
+                    using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(resource))
+                    {
+                        Assert.IsNotNull(stream);
+
+                        using (var memoryStream = new MemoryStream())
+                        {
+                            stream.CopyTo(memoryStream);
+                            template = memoryStream.ToArray();
+                        }
+                    }
+
+                    var valid = Encoding.UTF8.GetString(template);
+
+                    File.WriteAllBytes(path, template);
+                    Assert.IsTrue(Localizer.IsValidExternalLocalization(path));
+
+                    File.WriteAllText(path, valid.Replace("\"About\":", "\"Injected\":"));
+                    Assert.IsFalse(Localizer.IsValidExternalLocalization(path));
+
+                    File.WriteAllText(path, valid.Replace("\"About\": \"about\"", "\"About\": \"<script>alert(1)</script>\""));
+                    Assert.IsFalse(Localizer.IsValidExternalLocalization(path));
+
+                    File.WriteAllText(path, valid.Replace("\"AutoOptimizationInterval\": \"the interval between subsequent free memory auto optimizations is {0} minutes\"", "\"AutoOptimizationInterval\": \"missing token\""));
+                    Assert.IsFalse(Localizer.IsValidExternalLocalization(path));
+
+                    File.WriteAllText(path, new string(' ', 300000));
+                    Assert.IsFalse(Localizer.IsValidExternalLocalization(path));
+                }
+                finally
+                {
+                    if (File.Exists(path))
+                    {
+                        File.Delete(path);
+                    }
+                }
             }
 
             [Test]
