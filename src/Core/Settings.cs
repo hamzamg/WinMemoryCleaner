@@ -7,6 +7,7 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Windows.Input;
 
@@ -127,6 +128,38 @@ namespace WinMemoryCleaner
             }
         }
 
+        internal static string NormalizeProcessExclusionName(string name)
+        {
+            if (string.IsNullOrWhiteSpace(name))
+            {
+                return null;
+            }
+
+            var trimmed = name.Trim().Trim('"');
+            var value = trimmed.IndexOfAny(new[] { Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar }) >= 0
+                ? Path.GetFileName(trimmed)
+                : trimmed;
+
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                return null;
+            }
+
+            if (value.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+            {
+                value = value.Substring(0, value.Length - 4);
+            }
+
+            value = value.Replace(".exe", string.Empty).RemoveWhitespaces();
+
+            if (string.IsNullOrWhiteSpace(value) || value == "." || value == ".." || value.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+            {
+                return null;
+            }
+
+            return value;
+        }
+
         internal static void ReadProcessExclusionNames(IEnumerable<string> names, ISet<string> target)
         {
             foreach (var name in names)
@@ -135,7 +168,7 @@ namespace WinMemoryCleaner
                 {
                     var normalized = name.RemoveWhitespaces().Replace(".exe", string.Empty).ToLower(_culture);
 
-                    if (!string.IsNullOrWhiteSpace(normalized))
+                    if (!string.IsNullOrWhiteSpace(normalized) && normalized != "." && normalized != ".." && normalized.IndexOfAny(Path.GetInvalidFileNameChars()) < 0)
                     {
                         target.Add(normalized);
                     }
@@ -385,7 +418,12 @@ namespace WinMemoryCleaner
                         {
                             foreach (var process in ProcessExclusionList)
                             {
-                                WriteSetting(process.RemoveWhitespaces().Replace(".exe", string.Empty).ToLower(_culture), string.Empty, (name, value) => key.SetValue(name, value, RegistryValueKind.String));
+                                var normalized = NormalizeProcessExclusionName(process);
+
+                                if (!string.IsNullOrWhiteSpace(normalized))
+                                {
+                                    WriteSetting(normalized.ToLower(_culture), string.Empty, (name, value) => key.SetValue(name, value, RegistryValueKind.String));
+                                }
                             }
                         }
                     }

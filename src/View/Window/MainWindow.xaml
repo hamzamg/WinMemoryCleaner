@@ -669,6 +669,7 @@
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="*" />
@@ -727,6 +728,14 @@
                                     Margin="5, 5, 0, 0"
                                     Padding="7, 0, 7, 2"
                                     ToolTip="{Binding Path=(local:Localizer.String).Add}"
+                                    VerticalAlignment="Stretch" />
+                            <Button Click="OnBrowseProcessExecutableClick"
+                                    Content="..."
+                                    Grid.Column="2"
+                                    Grid.Row="1"
+                                    Margin="2, 5, 0, 0"
+                                    Padding="7, 0, 7, 2"
+                                    ToolTip="{Binding Path=(local:Localizer.String).ProcessExclusionList}"
                                     VerticalAlignment="Stretch" />
                         </Grid>
                     </GroupBox>

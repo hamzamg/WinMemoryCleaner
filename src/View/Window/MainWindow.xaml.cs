@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Source: https://github.com/IgorMundstein/WinMemoryCleaner
 
+using Microsoft.Win32;
 using System;
 using System.Linq;
 using System.Windows;
@@ -229,6 +230,29 @@ namespace WinMemoryCleaner
         private void OnAddProcessToExclusionListCommandCompleted()
         {
             ProcessExclusionScrollViewer.ScrollToEnd();
+        }
+
+        private void OnBrowseProcessExecutableClick(object sender, RoutedEventArgs e)
+        {
+            if (_viewModel == null)
+            {
+                return;
+            }
+
+            var dialog = new OpenFileDialog
+            {
+                CheckFileExists = true,
+                CheckPathExists = true,
+                Filter = "Executable files (*.exe)|*.exe",
+                InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+                Multiselect = false,
+                Title = Localizer.String.ProcessExclusionList
+            };
+
+            if (dialog.ShowDialog(this) == true && _viewModel.AddProcessFromExecutablePath(dialog.FileName))
+            {
+                SetFocusTo(Optimize);
+            }
         }
 
         private void OnCloseButtonClick(object sender, RoutedEventArgs e)

@@ -97,7 +97,7 @@ winget install IgorMundstein.WinMemoryCleaner
 | **Global&nbsp;Hotkey** | Triggers a manual optimization from anywhere with a customizable hotkey (default `CTRL+SHIFT+M`, disabled by default). |
 | **Hotkey&nbsp;Toggle** | Enables or disables the global optimization hotkey independently. |
 | **Multi-Language&nbsp;Support** | Albanian, Arabic, Bulgarian, Chinese (Simplified), Chinese (Traditional), Dutch, English, French, German, Greek, Hebrew, Hungarian, Indonesian, Irish, Italian, Japanese, Korean, Macedonian, Norwegian, Persian, Polish, Portuguese (Brazil), Portuguese (Portugal), Russian, Serbian (Cyrillic), Serbian (Latin), Slovenian, Spanish, Tamil, Thai, Turkish, and Ukrainian. |
-| **Process&nbsp;Exclusion&nbsp;List** | Excludes listed processes from **Working Set** trimming (global kernel lists such as Standby List or System File Cache are unaffected). |
+| **Process&nbsp;Exclusion&nbsp;List** | Excludes listed processes from **Working Set** trimming (global kernel lists such as Standby List or System File Cache are unaffected). Use the `...` button to browse for an `.exe` before launching it; paths are reduced to a case-insensitive executable basename and wildcards are rejected. |
 | **Run&nbsp;on&nbsp;Low&nbsp;Priority** | Lowers WMC's process priority during optimization to reduce UI/system contention. |
 | **Run&nbsp;on&nbsp;Startup** | Optional Windows Task Scheduler integration to launch at logon (disabled by default). |
 | **Show&nbsp;Optimization&nbsp;Notifications** | Displays system tray notifications after each optimization showing the trigger reason and freed memory. |
@@ -106,6 +106,10 @@ winget install IgorMundstein.WinMemoryCleaner
 | **Start&nbsp;Minimized** | Starts minimized directly to the system tray. A single left-click restores the window. |
 | **Theme** | Choose `System` (default), `Dark`, or `Light`. In `System` mode, the app follows Windows personalization automatically and updates without restarting. |
 | **Tray&nbsp;Icon&nbsp;Customization** | Customizes tray icon colors (background, text, warning, danger, optimizing), optional live memory percentage icon, thresholds, and middle-click trigger. |
+
+### 🛡️ Process Exclusion Scope
+
+The Process Exclusion List applies only to **Working Set** trimming (`EmptyWorkingSet`) of user-mode and system processes. Global kernel caches (Standby List, Combined Page List, Registry Cache, System File Cache, Modified Page List, and Modified File Cache) are unaffected by this list. Entries are normalized to lowercase executable names without the `.exe` suffix and matched case-insensitively by process name; selecting an `.exe` with the `...` browse button stores only its basename, so a pre-launch executable is excluded when it later starts. Full paths, quotes, and `.EXE` casing are accepted, while wildcards (`*`, `?`), invalid filename characters, and directory paths are rejected.
 
 ### ↕️ Compact Mode
 
