@@ -50,7 +50,8 @@ jobs:
           git fetch --tags
           $currentTag = git tag --sort=-creatordate | Where-Object { $_ -match '^\d+\.\d+\.\d+$' } | Select-Object -First 1
           if (-not $currentTag) {
-            $major = 1; $minor = 0; $patch = 0
+            pwsh -NoProfile -ExecutionPolicy Bypass -File .github/scripts/manage-assembly-version.ps1 -Action Read -GitHubOutputKey new_tag
+            Write-Host "No semantic tags found; using AssemblyVersion for release."
           } else {
             $parts = $currentTag.Split('.')
             $major = [int]$parts[0]
@@ -124,6 +125,7 @@ jobs:
   release:
     name: Create GitHub Release
     needs: build
+    if: github.repository == 'IgorMundstein/WinMemoryCleaner'
     runs-on: windows-latest
     steps:
       - name: Checkout

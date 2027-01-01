@@ -95,6 +95,7 @@ jobs:
         with:
           trx_files: TestResults/TestResults.trx
           check_name: Unit Test Results
+          comment_mode: 'off'
 
       - name: Get App Version
         if: github.event_name == 'push' || github.event_name == 'workflow_dispatch' || steps.check_files.outputs.any_changed == 'true'
