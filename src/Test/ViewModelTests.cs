@@ -9,6 +9,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Windows;
 using System.Windows.Forms;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -1513,7 +1514,78 @@ namespace WinMemoryCleaner.Test
 
                     Assert.IsTrue(done.Wait(3000));
                 }
-            }        }
+            }
+        }
+
+        [TestFixture]
+        public sealed class MainWindowPositionTests
+        {
+            [Test]
+            public void ClampWindowPosition_DisconnectedMonitor_CentersOnPrimaryWorkArea()
+            {
+                var virtualScreen = new Rect(0, 0, 1920, 1080);
+                var workArea = new Rect(0, 0, 1920, 1040);
+
+                var position = MainWindow.ClampWindowPosition(3000, 200, 400, 300, virtualScreen, workArea);
+
+                Assert.AreEqual(760, position.X);
+                Assert.AreEqual(370, position.Y);
+            }
+
+            [Test]
+            public void ClampWindowPosition_PartiallyOffVirtualScreen_CentersWhenLessThanMinimumVisible()
+            {
+                var virtualScreen = new Rect(0, 0, 1920, 1080);
+                var workArea = new Rect(0, 0, 1920, 1040);
+
+                var position = MainWindow.ClampWindowPosition(1880, 200, 400, 300, virtualScreen, workArea);
+
+                Assert.AreEqual(760, position.X);
+                Assert.AreEqual(370, position.Y);
+            }
+
+            [Test]
+            public void ClampWindowPosition_MultiMonitorHighDpi_PreservesSecondaryMonitorPlacement()
+            {
+                var virtualScreen = new Rect(-1920, 0, 3840, 2160);
+                var workArea = new Rect(0, 0, 1920, 2080);
+
+                var position = MainWindow.ClampWindowPosition(-1500, 200, 400, 300, virtualScreen, workArea);
+
+                Assert.AreEqual(-1500, position.X);
+                Assert.AreEqual(200, position.Y);
+            }
+
+            [Test]
+            public void ClampWindowPosition_PrimaryMonitorOverlap_ClampsToWorkArea()
+            {
+                var virtualScreen = new Rect(0, 0, 1920, 1080);
+                var workArea = new Rect(0, 0, 1920, 1040);
+
+                var topLeft = MainWindow.ClampWindowPosition(-20, -10, 400, 300, virtualScreen, workArea);
+                var bottomRight = MainWindow.ClampWindowPosition(1700, 900, 400, 300, virtualScreen, workArea);
+
+                Assert.AreEqual(0, topLeft.X);
+                Assert.AreEqual(0, topLeft.Y);
+                Assert.AreEqual(1520, bottomRight.X);
+                Assert.AreEqual(740, bottomRight.Y);
+            }
+
+            [Test]
+            public void ClampWindowPosition_InvalidOrOversizedValues_FallBackWithoutLeavingScreen()
+            {
+                var virtualScreen = new Rect(0, 0, 1920, 1080);
+                var workArea = new Rect(0, 0, 1920, 1040);
+
+                var nanPosition = MainWindow.ClampWindowPosition(double.NaN, 100, 400, 300, virtualScreen, workArea);
+                var oversized = MainWindow.ClampWindowPosition(-200, 100, 2500, 1200, virtualScreen, workArea);
+
+                Assert.AreEqual(760, nanPosition.X);
+                Assert.AreEqual(370, nanPosition.Y);
+                Assert.AreEqual(0, oversized.X);
+                Assert.AreEqual(0, oversized.Y);
+            }
+        }
     }
 }
 

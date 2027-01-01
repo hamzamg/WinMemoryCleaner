@@ -371,6 +371,12 @@ All optimization activities and essential operations are logged to the Windows E
 
 [![](./docs/assets/images/windows-event-log.png)](#-logs)
 
+### 🧪 Compatibility & Startup Diagnostics (`#175`, `#194`, `#226`)
+
+- **Legacy Server 2003 / SBS2003 (`#194`):** The project remains on `.NET Framework 4.0` / C# 4, `src/app.manifest` keeps `<dpiAware>true</dpiAware>` (no `PerMonitorV2`), and window/tray icons are embedded `.ico` assets loaded through `IconAssetProvider` rather than newer BAML image codecs. A live Server 2003 32-bit RDP smoke test is still required; this build does not claim `#194` is fixed without that run.
+- **Parallels Coherence (`#175`):** When WPF throws `ArgumentException` while showing the main window (`VisualTarget` root already has a parent), `src/App.xaml.cs` logs `Recreating main window after visual target error (Parallels Coherence compatibility).` and recreates the window. A Coherence smoke test is still required.
+- **Startup visibility / disappearance (`#226`):** Startup logs `Startup visibility state: StartMinimized=..., Visibility=..., PositionLeft=..., PositionTop=...` with stable Event IDs `100`–`103` and invariant single-line JSON optimization entries. If the app disappears after a Windows update, collect those Event Viewer entries, check for the `Startup task points to an unexpected executable` warning, and verify the scheduled task's `<Command>` points to the current executable before concluding whether the regression reproduces.
+
 ## 🛠️ Complementary Tools
 
 While **Windows Memory Cleaner** excels at efficiently managing and freeing up memory, the following tools can provide even deeper insights into your system's memory usage and help with advanced troubleshooting:
